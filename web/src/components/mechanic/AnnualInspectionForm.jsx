@@ -5,7 +5,11 @@ import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../hooks/useAuth";
 import { useProfile } from "../../hooks/useProfile";
 import { useIsMobile } from "../../hooks/useIsMobile";
-import { itemsForUnitType, needsAttention as computeNeedsAttention } from "../../lib/annualInspectionItems";
+import {
+  ANNUAL_REPORT_SECTIONS, ALL_REPORT_ITEMS, ANNUAL_REPORT_VERSION, STATUS_OK, STATUS_REPAIR, STATUS_NA,
+  QUALIFICATION_STATEMENT, CERTIFICATION_STATEMENT, MARKING_INSTRUCTIONS, VEHICLE_TYPES, VEHICLE_ID_TYPES,
+  reportItemsNeedingRepair, reportItemsOutstanding, reportUnmarkedItems,
+} from "../../lib/annualReportItems";
 import { nextDueDate } from "../../lib/maintenanceSchedule";
 import PhotoCapture from "../shared/PhotoCapture";
 import SignaturePad from "../shared/SignaturePad";
@@ -20,7 +24,7 @@ function moneyFmt(n) {
 }
 
 function pillStyle(active, tone) {
-  const activeBg = tone === "bad" ? "var(--clg-scarlet)" : "var(--clg-navy)";
+  const activeBg = tone === "bad" ? "var(--clg-scarlet)" : tone === "na" ? "var(--clg-pewter, #6b7a90)" : "var(--clg-navy)";
   return {
     border: "1px solid " + (active ? activeBg : "var(--clg-border-default)"),
     background: active ? activeBg : "#fff",
@@ -30,17 +34,29 @@ function pillStyle(active, tone) {
   };
 }
 
-function CheckRow({ item, value, onChange }) {
+// One line of the Annual Vehicle Inspection Report: OK / Needs repair / N/A, plus the date it was
+// repaired once a Needs-repair line has been fixed.
+function ReportRow({ item, value, onChange }) {
+  const status = value?.status ?? null;
+  const set = (patch) => onChange({ ...(value ?? {}), ...patch });
   return (
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: "1px solid var(--clg-border-subtle)" }}>
-      <div style={{ minWidth: 0, borderLeft: value === false ? "3px solid var(--clg-scarlet)" : "3px solid transparent", paddingLeft: 8 }}>
-        <div style={{ fontSize: 13.5, fontWeight: 600, color: "var(--clg-text-heading)" }}>{item.label}</div>
-        {item.sublabel && <div style={{ fontSize: 11.5, color: "var(--clg-text-muted)" }}>{item.sublabel}</div>}
+    <div style={{ padding: "9px 0", borderBottom: "1px solid var(--clg-border-subtle)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+        <div style={{ minWidth: 0, borderLeft: status === STATUS_REPAIR ? "3px solid var(--clg-scarlet)" : "3px solid transparent", paddingLeft: 8 }}>
+          <div style={{ fontSize: 13.5, fontWeight: 600, color: "var(--clg-text-heading)" }}>{item.label}</div>
+        </div>
+        <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+          <button type="button" aria-label={`${item.label}: OK`} onClick={() => set({ status: STATUS_OK, repaired_date: null })} style={pillStyle(status === STATUS_OK, "good")}>OK</button>
+          <button type="button" aria-label={`${item.label}: Needs repair`} onClick={() => set({ status: STATUS_REPAIR })} style={pillStyle(status === STATUS_REPAIR, "bad")}>Needs repair</button>
+          <button type="button" aria-label={`${item.label}: N/A`} onClick={() => set({ status: STATUS_NA, repaired_date: null })} style={pillStyle(status === STATUS_NA, "na")}>N/A</button>
+        </div>
       </div>
-      <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-        <button type="button" onClick={() => onChange(true)} style={pillStyle(value === true, "good")}>OK</button>
-        <button type="button" onClick={() => onChange(false)} style={pillStyle(value === false, "bad")}>Defect</button>
-      </div>
+      {status === STATUS_REPAIR && (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "8px 0 0 11px", fontSize: 12, color: "var(--clg-text-muted)" }}>
+          Repaired date (if already fixed)
+          <Input type="date" value={value?.repaired_date ?? ""} onChange={(e) => set({ repaired_date: e.target.value || null })} style={{ width: 160, padding: "6px 8px", fontSize: 12 }} />
+        </div>
+      )}
     </div>
   );
 }
@@ -63,11 +79,22 @@ export default function AnnualInspectionForm({ onCancel, onFiled }) {
   const [unitNumber, setUnitNumber] = useState("");
   const [unitId, setUnitId] = useState(null);
   const [unitType, setUnitType] = useState("Truck");
+  const [reportNumber, setReportNumber] = useState("");
+  const [carrierName, setCarrierName] = useState("CLG Transportation LLC");
+  const [carrierAddress, setCarrierAddress] = useState("4100 Southpoint Dr E, Ste 3");
+  const [carrierCityStateZip, setCarrierCityStateZip] = useState("Jacksonville, FL 32216");
+  const [inspectorQualified, setInspectorQualified] = useState(false);
+  const [vehicleIdType, setVehicleIdType] = useState("vin");
+  const [vehicleIdValue, setVehicleIdValue] = useState("");
+  const [vehicleType, setVehicleType] = useState("tractor");
+  const [vehicleTypeOther, setVehicleTypeOther] = useState("");
+  const [inspectionLocation, setInspectionLocation] = useState("");
+  const [otherConditions, setOtherConditions] = useState("");
   const [unitNotFound, setUnitNotFound] = useState(false);
   const [looking, setLooking] = useState(false);
   const [inspectedAt, setInspectedAt] = useState(todayIso());
   const [odometer, setOdometer] = useState("");
-  const [itemResults, setItemResults] = useState({});
+  const [reportResults, setReportResults] = useState({});
   const [notes, setNotes] = useState("");
   const [inspectorName, setInspectorName] = useState(profile?.full_name || "");
   const [signatureData, setSignatureData] = useState(null);
@@ -86,23 +113,38 @@ export default function AnnualInspectionForm({ onCancel, onFiled }) {
     });
   }, []);
 
-  const items = itemsForUnitType(unitType);
-  const setItem = (key) => (value) => setItemResults((r) => ({ ...r, [key]: value }));
-  const failed = computeNeedsAttention(itemResults, items);
-  const uncheckedCount = items.length - items.filter((i) => itemResults[i.key] != null).length;
+  const setItem = (key) => (value) => setReportResults((r) => ({ ...r, [key]: value }));
+  const markAll = (keys, status) => setReportResults((r) => {
+    const next = { ...r };
+    keys.forEach((k) => { next[k] = { status, repaired_date: null }; });
+    return next;
+  });
+  const needsRepair = reportItemsNeedingRepair(reportResults);
+  const outstanding = reportItemsOutstanding(reportResults);
+  const unmarked = reportUnmarkedItems(reportResults);
+  const hasOtherConditions = otherConditions.trim() !== "";
+  // The certification ("this vehicle has passed all the inspection items") can only be signed when
+  // nothing is still waiting on repair; otherwise the report is filed as not certified.
+  const mustCertify = outstanding.length === 0 && !hasOtherConditions;
   const projectedNextDue = nextDueDate(inspectedAt, 364);
-  const canFile = unitId && certified && inspectorName.trim() && signatureData;
+  const canFile = unitId && inspectorName.trim() && signatureData && inspectorQualified && unmarked.length === 0 && (!mustCertify || certified);
   const missingChargebackDriver = isChargeback && !chargebackDriver.trim();
+  const failed = outstanding; // items that raise a work order on filing
 
   const lookupUnit = async () => {
     const number = unitNumber.trim();
     if (!number) return;
     setLooking(true);
     setUnitId(null);
-    const { data } = await supabase.from("units").select("id, number, type").ilike("number", number).maybeSingle();
+    const { data } = await supabase.from("units").select("id, number, type, vin, plate_number").ilike("number", number).maybeSingle();
     setUnitId(data?.id ?? null);
     setUnitNotFound(!data);
-    if (data) setUnitType(data.type === "Trailer" ? "Trailer" : "Truck");
+    if (data) {
+      setUnitType(data.type === "Trailer" ? "Trailer" : "Truck");
+      setVehicleType(data.type === "Trailer" ? "trailer" : "tractor");
+      if (data.vin) { setVehicleIdType("vin"); setVehicleIdValue(data.vin); }
+      else if (data.plate_number) { setVehicleIdType("lic_plate"); setVehicleIdValue(data.plate_number); }
+    }
     setLooking(false);
   };
 
@@ -121,13 +163,25 @@ export default function AnnualInspectionForm({ onCancel, onFiled }) {
           status,
           inspected_at: inspectedAt,
           odometer: odometer.trim() === "" ? null : Number(odometer),
-          item_results: itemResults,
+          report_version: ANNUAL_REPORT_VERSION,
+          report_results: reportResults,
+          report_number: reportNumber.trim() || null,
+          motor_carrier_name: carrierName.trim() || null,
+          motor_carrier_address: carrierAddress.trim() || null,
+          motor_carrier_city_state_zip: carrierCityStateZip.trim() || null,
+          inspector_qualified: inspectorQualified,
+          vehicle_id_type: vehicleIdType,
+          vehicle_id_value: vehicleIdValue.trim() || null,
+          vehicle_type: vehicleType,
+          vehicle_type_other: vehicleType === "other" ? (vehicleTypeOther.trim() || null) : null,
+          inspection_location: inspectionLocation.trim() || null,
+          other_conditions: otherConditions.trim() || null,
           notes: notes.trim() || null,
           inspector_name: inspectorName.trim() || null,
           inspector_signature_name: inspectorName.trim() || null,
           inspector_signature_data: signatureData,
           inspector_signed_at: signatureData ? now : null,
-          certification_statement_accepted: certified,
+          certification_statement_accepted: mustCertify && certified,
           filed_by: status === "filed" ? (profile?.full_name || session?.user?.email || null) : null,
           filed_at: status === "filed" ? now : null,
         })
@@ -148,18 +202,30 @@ export default function AnnualInspectionForm({ onCancel, onFiled }) {
 
       let raisedCount = 0;
       if (status === "filed") {
-        if (failed.length > 0) {
-          const woRows = failed.map((item) => ({
+        const sectionOf = (item) => ALL_REPORT_ITEMS.find((i) => i.key === item.key)?.section;
+        const woRows = failed.map((item) => {
+          const sec = sectionOf(item);
+          return {
             unit_id: unitId,
-            category: item.category,
-            complaint: `${item.label}${item.sublabel ? " — " + item.sublabel : ""} — marked as a defect on the annual inspection`,
+            category: sec?.category ?? "General Repair",
+            complaint: `${sec ? `${sec.n}. ${sec.title} — ` : ""}${item.label} — marked as needing repair on the annual inspection`,
             severity: "Urgent",
             status: "Open",
             intake_source: "manual",
             source: "manual",
             date_opened: inspectedAt,
             annual_inspection_id: inspection.id,
-          }));
+          };
+        });
+        if (hasOtherConditions) {
+          woRows.push({
+            unit_id: unitId, category: "General Repair",
+            complaint: `Other condition noted on the annual inspection: ${otherConditions.trim()}`,
+            severity: "Urgent", status: "Open", intake_source: "manual", source: "manual",
+            date_opened: inspectedAt, annual_inspection_id: inspection.id,
+          });
+        }
+        if (woRows.length > 0) {
           const { error: woErr } = await supabase.from("work_orders").insert(woRows);
           if (woErr) throw woErr;
           raisedCount = woRows.length;
@@ -205,11 +271,11 @@ export default function AnnualInspectionForm({ onCancel, onFiled }) {
       </button>
 
       <div style={{ fontFamily: "var(--clg-font-heading)", fontWeight: 700, fontSize: 22, color: "var(--clg-navy)", marginBottom: 4 }}>
-        Annual (DOT) inspection
+        Annual Vehicle Inspection Report
       </div>
       <div style={{ fontSize: 13.5, color: "var(--clg-text-muted)", marginBottom: 20 }}>
-        Minimum periodic inspection per 49 CFR Part 396, Appendix A. Anything marked Defect becomes a work order
-        when the form is filed.
+        Minimum periodic inspection per 49 CFR Part 396, Appendix A. Mark every line OK, Needs repair or N/A.
+        Anything marked Needs repair (without a repaired date) becomes a work order when the report is filed.
       </div>
 
       {error && <Alert tone="critical" title="Couldn't save" style={{ marginBottom: 16 }}>{error}</Alert>}
@@ -234,20 +300,89 @@ export default function AnnualInspectionForm({ onCancel, onFiled }) {
               </Field>
               <Field label="Date"><Input type="date" value={inspectedAt} onChange={(e) => setInspectedAt(e.target.value)} /></Field>
               <Field label="Odometer"><Input type="number" value={odometer} onChange={(e) => setOdometer(e.target.value)} placeholder="mi" /></Field>
+              <Field label="Report number"><Input value={reportNumber} onChange={(e) => setReportNumber(e.target.value)} placeholder="Optional" /></Field>
             </div>
           </Card>
 
           <Card style={{ marginBottom: 16 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 10 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-brand)" }}>
-                {unitType === "Trailer" ? "Trailer" : "Truck tractor"} inspection items
-              </div>
-              <div style={{ fontSize: 11.5, color: "var(--clg-text-muted)" }}>{items.length} items</div>
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-brand)", marginBottom: 10 }}>
+              Motor carrier, inspector &amp; vehicle
             </div>
-            {items.map((item) => (
-              <CheckRow key={item.key} item={item} value={itemResults[item.key]} onChange={setItem(item.key)} />
-            ))}
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 14 }}>
+              <Field label="Motor carrier operator"><Input value={carrierName} onChange={(e) => setCarrierName(e.target.value)} /></Field>
+              <Field label="Inspector's name (print or type)" required><Input value={inspectorName} onChange={(e) => setInspectorName(e.target.value)} placeholder="Print name" /></Field>
+              <Field label="Address"><Input value={carrierAddress} onChange={(e) => setCarrierAddress(e.target.value)} /></Field>
+              <Field label="City, state, zip code"><Input value={carrierCityStateZip} onChange={(e) => setCarrierCityStateZip(e.target.value)} /></Field>
+              <Field label="Vehicle identification">
+                <div style={{ display: "flex", gap: 6 }}>
+                  <div style={{ width: 150, flexShrink: 0 }}>
+                    <Select value={vehicleIdType} onChange={(e) => setVehicleIdType(e.target.value)} options={VEHICLE_ID_TYPES} />
+                  </div>
+                  <Input value={vehicleIdValue} onChange={(e) => setVehicleIdValue(e.target.value)} placeholder="Complete" />
+                </div>
+              </Field>
+              <Field label="Vehicle type">
+                <div style={{ display: "flex", gap: 6 }}>
+                  <div style={{ width: 150, flexShrink: 0 }}>
+                    <Select value={vehicleType} onChange={(e) => setVehicleType(e.target.value)} options={VEHICLE_TYPES} />
+                  </div>
+                  {vehicleType === "other" && <Input value={vehicleTypeOther} onChange={(e) => setVehicleTypeOther(e.target.value)} placeholder="Describe" />}
+                </div>
+              </Field>
+              <Field label="Inspection agency / location (optional)" style={isMobile ? undefined : { gridColumn: "1 / -1" }}>
+                <Input value={inspectionLocation} onChange={(e) => setInspectionLocation(e.target.value)} />
+              </Field>
+            </div>
+            <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 14, padding: 12, background: "var(--clg-surface-subtle)", borderRadius: "var(--clg-radius-sm)", cursor: "pointer" }}>
+              <input type="checkbox" checked={inspectorQualified} onChange={(e) => setInspectorQualified(e.target.checked)} style={{ marginTop: 3, width: 16, height: 16, flexShrink: 0 }} />
+              <span style={{ fontSize: 12.5, color: "var(--clg-text-body)" }}>
+                {QUALIFICATION_STATEMENT} <strong>Yes</strong>
+              </span>
+            </label>
           </Card>
+
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, margin: "4px 2px 10px", flexWrap: "wrap" }}>
+            <div style={{ fontSize: 12, color: "var(--clg-text-muted)", maxWidth: 560 }}>{MARKING_INSTRUCTIONS.replace("\u2713 OK, X Needs repair", "OK, Needs repair")}</div>
+            <Button size="sm" variant="outline" onClick={() => markAll(ALL_REPORT_ITEMS.filter((i) => !reportResults[i.key]?.status).map((i) => i.key), STATUS_OK)}>
+              Mark every unmarked line OK
+            </Button>
+          </div>
+          {ANNUAL_REPORT_SECTIONS.map((section) => (
+            <Card key={section.n} style={{ marginBottom: 16 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6, gap: 10 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-brand)" }}>
+                  {section.n}. {section.title}
+                </div>
+                {!section.freeText && (
+                  <div style={{ display: "flex", gap: 10 }}>
+                    <button type="button" onClick={() => markAll(section.items.map((i) => i.key), STATUS_OK)} style={{ background: "none", border: "none", color: "var(--clg-royal)", fontSize: 11.5, fontWeight: 600, cursor: "pointer", padding: 0 }}>All OK</button>
+                    <button type="button" onClick={() => markAll(section.items.map((i) => i.key), STATUS_NA)} style={{ background: "none", border: "none", color: "var(--clg-text-muted)", fontSize: 11.5, fontWeight: 600, cursor: "pointer", padding: 0 }}>All N/A</button>
+                  </div>
+                )}
+              </div>
+              {section.freeText ? (
+                <>
+                  <div style={{ fontSize: 12.5, color: "var(--clg-text-muted)", marginBottom: 8 }}>{section.prompt}</div>
+                  <textarea
+                    value={otherConditions}
+                    onChange={(e) => setOtherConditions(e.target.value)}
+                    rows={3}
+                    placeholder="None"
+                    style={{
+                      width: "100%", boxSizing: "border-box", fontSize: 16, fontFamily: "var(--clg-font-body)",
+                      color: "var(--clg-text-body)", background: "var(--clg-surface-page)", border: "1px solid var(--clg-border-default)",
+                      borderRadius: "var(--clg-radius-sm)", padding: 14, resize: "vertical",
+                    }}
+                  />
+                  {hasOtherConditions && <div style={{ fontSize: 11.5, color: "var(--clg-scarlet)", marginTop: 6 }}>Raises a work order on filing.</div>}
+                </>
+              ) : (
+                section.items.map((item) => (
+                  <ReportRow key={item.key} item={item} value={reportResults[item.key]} onChange={setItem(item.key)} />
+                ))
+              )}
+            </Card>
+          ))}
 
           <Card style={{ marginBottom: 16 }}>
             <div style={{ fontSize: 13, fontWeight: 700, color: "var(--clg-navy)", marginBottom: 6 }}>Notes</div>
@@ -297,20 +432,21 @@ export default function AnnualInspectionForm({ onCancel, onFiled }) {
 
           <Card>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-brand)", marginBottom: 10 }}>
-              Inspector certification
+              Certification
             </div>
-            <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 14, padding: 12, background: "var(--clg-surface-subtle)", borderRadius: "var(--clg-radius-sm)" }}>
-              <input
-                type="checkbox"
-                checked={certified}
-                onChange={(e) => setCertified(e.target.checked)}
-                style={{ marginTop: 3, width: 16, height: 16, flexShrink: 0 }}
-              />
-              <div style={{ fontSize: 12.5, color: "var(--clg-text-body)" }}>
-                I certify this vehicle has been inspected in accordance with the minimum periodic inspection
-                standards of 49 CFR Part 396, Appendix A, and that this report accurately reflects the result.
-              </div>
-            </div>
+            {mustCertify ? (
+              <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 14, padding: 12, background: "var(--clg-surface-subtle)", borderRadius: "var(--clg-radius-sm)", cursor: "pointer" }}>
+                <input type="checkbox" checked={certified} onChange={(e) => setCertified(e.target.checked)} style={{ marginTop: 3, width: 16, height: 16, flexShrink: 0 }} />
+                <span style={{ fontSize: 12.5, color: "var(--clg-text-body)", textTransform: "uppercase" }}>
+                  <strong>Certification:</strong> {CERTIFICATION_STATEMENT}
+                </span>
+              </label>
+            ) : (
+              <Alert tone="critical" title="Can't be certified yet" style={{ marginBottom: 14 }}>
+                {CERTIFICATION_STATEMENT} That can't be signed while {hasOtherConditions && outstanding.length === 0 ? "another condition is noted" : "items are still marked Needs repair without a repaired date"}.
+                The report will be filed as <strong>not certified</strong> and the work orders raised below; it still records the inspection.
+              </Alert>
+            )}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
               <Field label="Inspector — print name" required>
                 <Input value={inspectorName} onChange={(e) => setInspectorName(e.target.value)} placeholder="Print name" />
@@ -342,13 +478,13 @@ export default function AnnualInspectionForm({ onCancel, onFiled }) {
               <div style={{ fontSize: 12.5, color: "var(--clg-text-muted)", marginBottom: 12 }}>Nothing flagged yet.</div>
             )}
             <div style={{ fontSize: 11.5, color: "var(--clg-text-muted)", marginBottom: 4 }}>
-              {uncheckedCount} item{uncheckedCount === 1 ? "" : "s"} still unchecked
+              {unmarked.length} line{unmarked.length === 1 ? "" : "s"} still unmarked{needsRepair.length > 0 ? ` · ${needsRepair.length} need${needsRepair.length === 1 ? "s" : ""} repair` : ""}
             </div>
             <div style={{ fontSize: 11.5, color: "var(--clg-text-muted)", marginBottom: 4 }}>
               Next due if filed today: {projectedNextDue}
             </div>
             <div style={{ fontSize: 11.5, color: "var(--clg-text-muted)", marginBottom: 4 }}>
-              {canFile ? "Ready to file" : "Certification, inspector name & signature required to file"}
+              {canFile ? "Ready to file" : "Every line marked, 396.19 qualification, certification (when no repairs are outstanding), inspector name & signature required to file"}
             </div>
             {unitId && (
               <div style={{ fontSize: 11.5, color: "var(--clg-text-muted)", marginBottom: 14 }}>

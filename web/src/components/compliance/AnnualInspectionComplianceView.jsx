@@ -5,6 +5,7 @@ import { useAnnualInspectionCompliance } from "../../hooks/useAnnualInspectionCo
 import { downloadCsv } from "../../lib/exportCsv";
 import { cityStateFromAddress } from "../../lib/formatLocation";
 import EmptyState from "../EmptyState";
+import UnitAnnualReports from "../units/UnitAnnualReports";
 
 // Band colors are a palette ramp, not a traffic light (Claude Design
 // handoff, 2026-09-18): the brand has no warning/amber token, and an
@@ -76,6 +77,7 @@ function CountChip({ band, count, active, onClick }) {
 }
 
 function ExpandedRow({ row, onSave, onGoToWorkOrders, onGoToUnits }) {
+  const [showReports, setShowReports] = useState(false);
   const [draft, setDraft] = useState(row.annual_inspection_notes || "");
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -109,6 +111,12 @@ function ExpandedRow({ row, onSave, onGoToWorkOrders, onGoToUnits }) {
               >
                 Open the unit
               </button>
+              <button
+                onClick={() => setShowReports((v) => !v)}
+                style={{ background: "none", border: "none", cursor: "pointer", color: "var(--clg-royal)", fontSize: 12.5, fontWeight: 700 }}
+              >
+                {showReports ? "Hide inspection reports" : "Inspection reports"}
+              </button>
             </div>
           </div>
           <div>
@@ -141,6 +149,14 @@ function ExpandedRow({ row, onSave, onGoToWorkOrders, onGoToUnits }) {
             </div>
           </div>
         </div>
+        {showReports && (
+          <div style={{ padding: "0 14px 18px" }}>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: "var(--clg-text-muted)", marginBottom: 6 }}>
+              Annual inspection reports filed in CLGOS
+            </div>
+            <UnitAnnualReports unitId={row.id} unitNumber={row.number} />
+          </div>
+        )}
       </td>
     </tr>
   );
