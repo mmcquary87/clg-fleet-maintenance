@@ -65,6 +65,15 @@ function brakeTable(positions, saved, isTractor) {
     : `<table class="grid"><thead><tr><th>Position</th><th>Lining measurement</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
+// Suggested file name for Print / Save as PDF: "Mid Trip - <unit> - <date performed>". The browser
+// uses the document title as the default PDF file name, so this is also the page <title>.
+export function midTripFileName(insp, unitNumber) {
+  const clean = (v) => String(v ?? "").replace(/[\\/:*?"<>|]+/g, "-").trim();
+  const unit = clean(unitNumber) || "Unit";
+  const date = clean(insp.inspected_at) || "no date";
+  return `Mid Trip - ${unit} - ${date}`;
+}
+
 const yn = (v) => (v == null ? "&mdash;" : v ? "Yes" : "No");
 
 export function midTripFormHtml(insp, unitNumber) {
@@ -113,7 +122,7 @@ export function midTripFormHtml(insp, unitNumber) {
   const facility = isTractor && (insp.service_facility_name || insp.service_facility_address)
     ? `<h2>Service facility</h2><table class="kv"><tr><td><b>Name</b> ${esc(insp.service_facility_name)}</td><td><b>Phone</b> ${esc(insp.service_facility_phone)}</td></tr><tr><td colspan="2"><b>Address</b> ${esc(insp.service_facility_address)}</td></tr></table>` : "";
 
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${isTractor ? "Tractor" : "Trailer"} mid-trip inspection — Unit ${esc(unitNumber)} — ${esc(insp.inspected_at)}</title>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(midTripFileName(insp, unitNumber))}</title>
 <style>
   @page { margin: 0.5in; }
   * { box-sizing: border-box; }

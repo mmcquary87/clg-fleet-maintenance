@@ -37,6 +37,7 @@ const NAV_GROUPS = [
       { id: "vendors", label: "Vendors", Icon: Briefcase },
       { id: "insurance", label: "Insurance", Icon: Shield },
       { id: "annualCompliance", label: "Annual Inspections", Icon: ClipboardCheck },
+      { id: "midTripInspections", label: "Mid-Trip Inspections", Icon: ClipboardList },
     ],
   },
   // "Home time" was hidden pending a planned Power BI driver dashboard

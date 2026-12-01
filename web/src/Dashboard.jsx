@@ -22,6 +22,7 @@ import MechanicView from "./components/mechanic/MechanicView";
 import DriverHomeTimeView from "./components/driver/DriverHomeTimeView";
 import InsuranceView from "./components/insurance/InsuranceView";
 import AnnualInspectionComplianceView from "./components/compliance/AnnualInspectionComplianceView";
+import MidTripInspectionsView from "./components/inspections/MidTripInspectionsView";
 import RecruitingHomeView from "./components/recruiting/RecruitingHomeView";
 import RecruitingView from "./components/recruiting/RecruitingView";
 import OnboardingView from "./components/onboarding/OnboardingView";
@@ -51,6 +52,7 @@ const PAGE_META = {
   vendors: { group: "Fleet", page: "Vendors" },
   insurance: { group: "Fleet", page: "Insurance" },
   annualCompliance: { group: "Fleet", page: "Annual Inspections" },
+  midTripInspections: { group: "Fleet", page: "Mid-Trip Inspections" },
   roster: { group: "Drivers", page: "Drivers" },
   hometime: { group: "Drivers", page: "Home time" },
   myHomeTime: { group: "Home time", page: "Request home time" },
@@ -205,6 +207,7 @@ export default function Dashboard({ session }) {
           {effectiveTab === "vendors" && <VendorsView />}
           {effectiveTab === "insurance" && !isMechanic && <InsuranceView onGoToUnits={() => setTab("units")} />}
           {effectiveTab === "annualCompliance" && <AnnualInspectionComplianceView onGoToWorkOrders={goToWorkOrders} onGoToUnits={() => setTab("units")} />}
+          {effectiveTab === "midTripInspections" && <MidTripInspectionsView />}
           {effectiveTab === "roster" && <RosterView session={session} />}
           {effectiveTab === "hometime" && <HomeTimeView session={session} />}
           {effectiveTab === "driverSafety" && <DriverSafetyView />}

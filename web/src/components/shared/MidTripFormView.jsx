@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Printer, ExternalLink } from "lucide-react";
 import { Button } from "../../ds";
-import { midTripFormHtml, printMidTripForm } from "../../lib/midTripFormHtml";
+import { midTripFormHtml, midTripFileName, printMidTripForm } from "../../lib/midTripFormHtml";
 
 // The filed mid-trip inspection shown as the full paper-style form (every item, pass or
 // fail), with Print / Save as PDF. Rendered in an iframe from the same HTML that prints, so
@@ -15,7 +15,14 @@ export default function MidTripFormView({ inspection, unitNumber, height = 760 }
     const w = frameRef.current?.contentWindow;
     if (!w) return printMidTripForm(inspection, unitNumber);
     setPrinting(true);
-    try { w.focus(); w.print(); } finally { setPrinting(false); }
+    // The save-as-PDF dialog names the file after the page title; set it on this page too
+    // (browsers differ on whether they read the frame's or the top page's title) and restore it.
+    const previousTitle = document.title;
+    document.title = midTripFileName(inspection, unitNumber);
+    const restore = () => { document.title = previousTitle; setPrinting(false); w.removeEventListener("afterprint", restore); };
+    w.addEventListener("afterprint", restore);
+    try { w.focus(); w.print(); } catch { restore(); }
+    setTimeout(restore, 60000);
   };
 
   return (
