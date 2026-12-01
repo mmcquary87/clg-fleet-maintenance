@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronLeft, Loader2 } from "lucide-react";
 import { Badge, Button, Field, Input, Alert } from "../../ds";
 import { supabase } from "../../lib/supabaseClient";
+import MidTripFormView from "../shared/MidTripFormView";
 
 function statusTone(status) {
   if (status === "ok") return "brand";
@@ -29,6 +30,7 @@ function todayIso() {
 // exposes (its own certification box asks the same three questions).
 export default function MidTripReinspectionSheet({ inspection, onBack, onResolved }) {
   const [reinspectionDate, setReinspectionDate] = useState(todayIso());
+  const [showForm, setShowForm] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
@@ -56,7 +58,7 @@ export default function MidTripReinspectionSheet({ inspection, onBack, onResolve
   };
 
   return (
-    <div style={{ maxWidth: 720, margin: "0 auto", padding: "24px 16px 80px" }}>
+    <div style={{ maxWidth: showForm ? 900 : 720, margin: "0 auto", padding: "24px 16px 80px" }}>
       <button onClick={onBack} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", cursor: "pointer", color: "var(--clg-royal)", marginBottom: 16, fontSize: 13 }}>
         <ChevronLeft size={16} /> Back to failed mid-trips
       </button>
@@ -101,7 +103,17 @@ export default function MidTripReinspectionSheet({ inspection, onBack, onResolve
         </div>
       )}
 
-      <div style={{ border: "1px solid var(--clg-border-default)", borderRadius: "var(--clg-radius-md)", padding: 16 }}>
+      <div style={{ marginBottom: 20 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-brand)" }}>
+            Filed inspection form
+          </div>
+          <Button size="sm" variant="outline" onClick={() => setShowForm((v) => !v)}>{showForm ? "Hide form" : "Show form"}</Button>
+        </div>
+        {showForm && <MidTripFormView inspection={inspection} unitNumber={inspection.unit?.number} />}
+      </div>
+
+      <div style={{ border: "1px solid var(--clg-border-default)", borderRadius: "var(--clg-radius-md)", padding: 16, maxWidth: 720 }}>
         <div style={{ fontSize: 13.5, color: "var(--clg-text-body)", marginBottom: 14 }}>
           Confirm the flagged item(s) have been repaired and the unit re-inspected before moving this to Passed.
         </div>
