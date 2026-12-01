@@ -17,6 +17,7 @@ import { PAYMENT_METHODS } from "../../lib/paymentMethods";
 import FileDropzone from "../shared/FileDropzone";
 import ChargebackDriverPicker from "../shared/ChargebackDriverPicker";
 import WorkOrderDocumentsPanel from "./WorkOrderDocumentsPanel";
+import MidTripInspectionPanel from "./MidTripInspectionPanel";
 
 const SEVERITIES = ["Routine", "Urgent", "Unit down"];
 
@@ -1501,6 +1502,10 @@ export default function WorkOrderDetailModal({ workOrderId, onClose, onChanged, 
                 <Field label="Approved by" value={order.approved_by} />
                 <Field label="Approved at" value={order.approved_at ? new Date(order.approved_at).toLocaleString() : null} />
               </div>
+
+              {order.mid_trip_inspection_id && !closing && (
+                <MidTripInspectionPanel inspectionId={order.mid_trip_inspection_id} unitNumber={order.unit?.number} />
+              )}
 
               {!closing && <WorkOrderDocumentsPanel workOrderId={order.id} />}
 
