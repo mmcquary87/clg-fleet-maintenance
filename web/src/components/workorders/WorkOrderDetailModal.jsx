@@ -18,6 +18,7 @@ import FileDropzone from "../shared/FileDropzone";
 import ChargebackDriverPicker from "../shared/ChargebackDriverPicker";
 import WorkOrderDocumentsPanel from "./WorkOrderDocumentsPanel";
 import MidTripInspectionPanel from "./MidTripInspectionPanel";
+import AnnualInspectionPanel from "./AnnualInspectionPanel";
 
 const SEVERITIES = ["Routine", "Urgent", "Unit down"];
 
@@ -1505,6 +1506,10 @@ export default function WorkOrderDetailModal({ workOrderId, onClose, onChanged, 
 
               {order.mid_trip_inspection_id && !closing && (
                 <MidTripInspectionPanel inspectionId={order.mid_trip_inspection_id} unitNumber={order.unit?.number} />
+              )}
+
+              {order.annual_inspection_id && !closing && (
+                <AnnualInspectionPanel inspectionId={order.annual_inspection_id} unitNumber={order.unit?.number} />
               )}
 
               {!closing && <WorkOrderDocumentsPanel workOrderId={order.id} />}

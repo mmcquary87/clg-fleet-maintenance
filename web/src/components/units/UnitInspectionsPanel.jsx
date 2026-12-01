@@ -4,6 +4,7 @@ import { Badge } from "../../ds";
 import { useUnitInspections } from "../../hooks/useUnitInspections";
 import MidTripFormView from "../shared/MidTripFormView";
 import { printMidTripForm } from "../../lib/midTripFormHtml";
+import UnitAnnualReports from "./UnitAnnualReports";
 
 function InspectionRow({ insp, unitNumber }) {
   const [expanded, setExpanded] = useState(false);
@@ -40,13 +41,15 @@ export default function UnitInspectionsPanel({ unitId, unitNumber }) {
 
   if (loading) return <div style={{ padding: "12px 0", color: "var(--clg-text-muted)" }}><Loader2 size={16} className="spin" /></div>;
   if (error) return <div style={{ padding: "12px 0", color: "var(--clg-scarlet)", fontSize: 13 }}>{error}</div>;
-  if (inspections.length === 0) return <div style={{ padding: "12px 0", color: "var(--clg-text-muted)", fontSize: 13 }}>No filed inspections on record for this unit.</div>;
 
   return (
     <div>
-      {inspections.map((insp) => (
-        <InspectionRow key={insp.id} insp={insp} unitNumber={unitNumber} />
-      ))}
+      <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-brand)", margin: "4px 0 2px" }}>Annual inspections</div>
+      <UnitAnnualReports unitId={unitId} unitNumber={unitNumber} emptyText="No annual inspections filed in CLGOS for this unit." />
+      <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-brand)", margin: "16px 0 2px" }}>Mid-trip inspections</div>
+      {inspections.length === 0
+        ? <div style={{ padding: "10px 0", color: "var(--clg-text-muted)", fontSize: 13 }}>No mid-trip inspections on record for this unit.</div>
+        : inspections.map((insp) => <InspectionRow key={insp.id} insp={insp} unitNumber={unitNumber} />)}
     </div>
   );
 }
