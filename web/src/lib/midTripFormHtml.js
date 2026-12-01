@@ -13,6 +13,7 @@ import {
   TRACTOR_TIRE_POSITIONS, TRACTOR_BRAKE_POSITIONS, PM_SERVICE_LEVELS,
   TRAILER_BRAKE_SYSTEM_ITEMS, TRAILER_CATEGORY_ITEMS, TRAILER_TIRE_POSITIONS, TRAILER_BRAKE_LINING_POSITIONS,
 } from "./midTripInspectionItems";
+import { CLG_LOGO_DATA_URI } from "./clgLogoDataUri";
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -117,13 +118,17 @@ export function midTripFormHtml(insp, unitNumber) {
   @page { margin: 0.5in; }
   * { box-sizing: border-box; }
   body { font-family: Arial, Helvetica, sans-serif; color: #1a1a1a; margin: 0; padding: 20px 24px 28px; font-size: 12px; background: #fff; }
-  h1 { font-size: 17px; margin: 0 0 2px; }
-  .subtitle { font-size: 11.5px; color: #555; margin-bottom: 10px; }
-  h2 { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; background: #eef1f5; border: 1px solid #cfd6df; padding: 4px 8px; margin: 16px 0 0; break-after: avoid; }
+  .brandbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 10px; border-bottom: 3px solid #EB2127; margin-bottom: 4px; }
+  .brandbar img { height: 54px; width: auto; display: block; }
+  .brandbar .title { text-align: right; }
+  h1 { font-size: 17px; margin: 0 0 2px; color: #223B62; letter-spacing: .01em; }
+  .subtitle { font-size: 11.5px; color: #555; margin-bottom: 4px; }
+  h2 { font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; color: #fff; background: #223B62; border: 1px solid #223B62; padding: 5px 8px; margin: 16px 0 0; break-after: avoid; }
   table { width: 100%; border-collapse: collapse; }
-  table.head td, table.kv td { border: 1px solid #cfd6df; padding: 5px 8px; }
+  table.head td, table.kv td { border: 1px solid #c3cbd8; padding: 5px 8px; }
+  table.head td b, table.kv td b { color: #223B62; }
   table.kv { margin-top: 0; }
-  table.grid th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: #555; background: #fafbfc; border: 1px solid #cfd6df; padding: 4px 8px; }
+  table.grid th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: #1155A1; background: #eef3fa; border: 1px solid #cfd6df; padding: 4px 8px; }
   table.grid td { border: 1px solid #cfd6df; padding: 4px 8px; vertical-align: top; }
   td.item { width: 46%; }
   .sub { font-size: 10px; color: #666; margin-top: 1px; line-height: 1.3; }
@@ -142,15 +147,20 @@ export function midTripFormHtml(insp, unitNumber) {
   .sig.empty { padding: 14px; color: #777; font-size: 11px; max-width: 280px; }
   .foot { margin-top: 14px; font-size: 10.5px; color: #666; }
 </style></head><body>
-<h1>CLG Transportation &mdash; ${isTractor ? "Tractor" : "Trailer"} Mid-Trip PM Safety Check</h1>
-<div class="subtitle">Filed ${insp.filed_at ? esc(new Date(insp.filed_at).toLocaleString()) : fmtDate(insp.inspected_at)}${insp.filed_by ? ` by ${esc(insp.filed_by)}` : ""}</div>
+<div class="brandbar">
+  <img src="${CLG_LOGO_DATA_URI}" alt="CLG Transportation" />
+  <div class="title">
+    <h1>${isTractor ? "Tractor" : "Trailer"} Mid-Trip PM Safety Check</h1>
+    <div class="subtitle">Filed ${insp.filed_at ? esc(new Date(insp.filed_at).toLocaleString()) : fmtDate(insp.inspected_at)}${insp.filed_by ? ` by ${esc(insp.filed_by)}` : ""}</div>
+  </div>
+</div>
 ${banner}
 <table class="head">${header}</table>
 ${body}
 ${cert}
 ${signoff}
 ${facility}
-<div class="foot">Printed from CLGOS. &#10003; = OK, &#10007; = ${isTractor ? "Fail" : "Defect"}. Rows shaded red were flagged at inspection.</div>
+<div class="foot">CLG Transportation &middot; Printed from CLGOS. &#10003; = OK, &#10007; = ${isTractor ? "Fail" : "Defect"}. Rows shaded red were flagged at inspection.</div>
 </body></html>`;
 }
 
