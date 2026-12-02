@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { ChevronLeft, Download, Loader2 } from "lucide-react";
-import { Alert, Button, Eyebrow, Input, Select, StatBlock, StatusPill, Table } from "../../ds";
+import { Alert, Button, Card, Eyebrow, Input, Select, StatBlock, StatusPill, Table } from "../../ds";
 import DateRangeFilter from "../DateRangeFilter";
 import MidTripFormView from "../shared/MidTripFormView";
 import { useFiledMidTripInspections } from "../../hooks/useFiledMidTripInspections";
 import { downloadCsv } from "../../lib/exportCsv";
 import { useInspectionDueDates } from "../../hooks/useInspectionDueDates";
-import { unitNextDue, daysUntil, latestIds } from "../../lib/inspectionDue";
+import { unitNextDue, daysUntil, latestIds, statusBand, bandCounts } from "../../lib/inspectionDue";
+import StatusBandChips from "./StatusBandChips";
 import NextDueCell from "./NextDueCell";
 
 const PANEL_STYLE = { background: "var(--clg-surface-card)", borderRadius: "var(--clg-radius-md)", boxShadow: "var(--clg-shadow-resting)", padding: 16 };
@@ -35,7 +36,7 @@ export default function MidTripInspectionsView() {
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
   const [result, setResult] = useState("");
-  const [dueFilter, setDueFilter] = useState("");
+  const [bandFilter, setBandFilter] = useState(null);
   const [sortBy, setSortBy] = useState("inspected_at");
   const [sortDir, setSortDir] = useState("desc");
   const [openId, setOpenId] = useState(null);
@@ -47,9 +48,9 @@ export default function MidTripInspectionsView() {
       (!range?.end || i.inspected_at <= range.end) &&
       (!type || i.unit_type === type) &&
       (!result || i.result === result) &&
-      (!dueFilter || (dueFilter === "overdue" ? i.nextDueDays != null && i.nextDueDays < 0 : i.nextDueDays != null && i.nextDueDays <= 30)) &&
+      (!bandFilter || statusBand(i.nextDueDays) === bandFilter) &&
       (!q || [i.unit?.number, i.mechanic_name, i.filed_by, i.driver_name].some((v) => (v ?? "").toLowerCase().includes(q))));
-  }, [inspections, range, query, type, result, dueFilter]);
+  }, [inspections, range, query, type, result, bandFilter]);
 
   const sorted = useMemo(() => {
     const val = (i) => (sortBy === "unit" ? i.unit?.number : sortBy === "unit_type" ? i.unit_type : sortBy === "mechanic" ? i.mechanic_name : sortBy === "nextDue" ? i.nextDue : i[sortBy]);
@@ -91,7 +92,10 @@ export default function MidTripInspectionsView() {
   }
 
   const count = (r) => inspections.filter((i) => i.result === r).length;
-  const filtersActive = !!(range || query || type || result || dueFilter);
+  // Units whose latest mid-trip is in service, counted by how soon the next one is due.
+  const inServiceDue = inspections.filter((i) => i.nextDueDays != null && sched.units.get(i.unit_id)?.is_active !== false);
+  const bandTotals = bandCounts(inServiceDue.map((i) => i.nextDueDays));
+  const filtersActive = !!(range || query || type || result || bandFilter);
 
   const rows = sorted.map((i) => ({
     inspected_at: fmtDate(i.inspected_at),
@@ -150,15 +154,25 @@ export default function MidTripInspectionsView() {
             </div>
           </div>
 
+          <Card padding={14} style={{ marginTop: 18 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
+              <StatusBandChips counts={bandTotals} active={bandFilter} onToggle={(id) => setBandFilter((b) => (b === id ? null : id))} />
+              <div style={{ fontSize: 12, color: "var(--clg-text-muted)" }}>
+                <span style={{ textTransform: "uppercase", letterSpacing: "0.08em", fontSize: 10.5, marginRight: 6 }}>As of</span>
+                <strong style={{ color: "var(--clg-text-body)" }}>{new Date().toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</strong>
+              </div>
+              <div style={{ marginLeft: "auto", fontSize: 12.5, color: "var(--clg-text-muted)" }}>{inServiceDue.length} in-service units tracked</div>
+            </div>
+          </Card>
+
           <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 18 }}>
             <DateRangeFilter onChange={setRange} defaultPresetId="all" />
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(200px, 1.4fr) 200px 210px 210px auto", gap: 12, alignItems: "center", marginTop: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(200px, 1.4fr) 200px 210px auto", gap: 12, alignItems: "center", marginTop: 12 }}>
             <Input type="search" aria-label="Search inspections" placeholder="Search unit, mechanic, driver…" value={query} onChange={(e) => setQuery(e.target.value)} />
             <Select aria-label="Filter by type" value={type} onChange={(e) => setType(e.target.value)} placeholder="Trucks & trailers" options={[{ value: "Truck", label: "Trucks" }, { value: "Trailer", label: "Trailers" }]} />
             <Select aria-label="Filter by result" value={result} onChange={(e) => setResult(e.target.value)} placeholder="All results" options={[{ value: "passed", label: "Passed" }, { value: "repaired", label: "Passed after repair" }, { value: "failed", label: "Failed, not re-checked" }]} />
-            <Select aria-label="Filter by next due" value={dueFilter} onChange={(e) => setDueFilter(e.target.value)} placeholder="Any next due" options={[{ value: "overdue", label: "Overdue" }, { value: "soon", label: "Due within 30 days" }]} />
-            {filtersActive && <Button size="sm" variant="outline" onClick={() => { setQuery(""); setType(""); setResult(""); setDueFilter(""); }}>Clear</Button>}
+            {filtersActive && <Button size="sm" variant="outline" onClick={() => { setQuery(""); setType(""); setResult(""); setBandFilter(null); }}>Clear</Button>}
           </div>
           <div style={{ fontSize: 12.5, color: "var(--clg-text-muted)", margin: "12px 0 6px" }}>
             {filtersActive ? `Showing ${sorted.length} of ${inspections.length}` : `${inspections.length} inspection${inspections.length === 1 ? "" : "s"}`}

@@ -6,6 +6,8 @@ import { downloadCsv } from "../../lib/exportCsv";
 import { cityStateFromAddress } from "../../lib/formatLocation";
 import EmptyState from "../EmptyState";
 import UnitAnnualReports from "../units/UnitAnnualReports";
+import StatusBandChips from "../inspections/StatusBandChips";
+import { statusBand, bandCounts } from "../../lib/inspectionDue";
 
 // Band colors are a palette ramp, not a traffic light (Claude Design
 // handoff, 2026-09-18): the brand has no warning/amber token, and an
@@ -13,7 +15,6 @@ import UnitAnnualReports from "../units/UnitAnnualReports";
 // decreases along the existing blue-grey ramp instead -- Ruby (red),
 // Royal (yellow), Pewter (green) -- all already-defined tokens, not new colors.
 const BAND_COLOR = { red: "var(--clg-ruby)", yellow: "var(--clg-royal)", green: "var(--clg-pewter)" };
-const BAND_LABEL = { red: "overdue or due inside 14 days", yellow: "due in 14 to 29 days", green: "due in 30 days or more" };
 const TYPE_LABEL = { Truck: "Tractor", Trailer: "Trailer" };
 const TYPE_FILTERS = [
   { value: "all", label: "All" },
@@ -56,24 +57,6 @@ function ledeFor(expiredCount) {
   if (expiredCount === 0) return "Every tractor and trailer with a DOT annual inspection on file, soonest first. No in-service units are currently expired.";
   if (expiredCount === 1) return "Every tractor and trailer with a DOT annual inspection on file, soonest first. 1 in-service unit is already expired.";
   return `Every tractor and trailer with a DOT annual inspection on file, soonest first. ${expiredCount} in-service units are already expired.`;
-}
-
-function CountChip({ band, count, active, onClick }) {
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        display: "flex", alignItems: "center", gap: 8, background: active ? "var(--clg-surface-subtle)" : "transparent",
-        border: "1px solid " + (active ? BAND_COLOR[band] : "var(--clg-border-subtle)"),
-        borderRadius: "var(--clg-radius-pill)", padding: "8px 16px", cursor: "pointer",
-        boxShadow: active ? `inset 0 0 0 2px ${BAND_COLOR[band]}` : "none",
-      }}
-    >
-      <span style={{ width: 8, height: 8, borderRadius: "50%", background: BAND_COLOR[band], flexShrink: 0 }} />
-      <span style={{ fontFamily: "var(--clg-font-heading)", fontWeight: 700, fontSize: 16, color: BAND_COLOR[band] }}>{count}</span>
-      <span style={{ fontSize: 12.5, color: "var(--clg-text-body)" }}>{BAND_LABEL[band]}</span>
-    </button>
-  );
 }
 
 function ExpandedRow({ row, onSave, onGoToWorkOrders, onGoToUnits }) {
@@ -184,11 +167,7 @@ export default function AnnualInspectionComplianceView({ onGoToWorkOrders, onGoT
   const inServiceByType = useMemo(() => byType.filter((r) => r.alvysStatus === "Active"), [byType]);
   const outOfServiceCount = byType.length - inServiceByType.length;
 
-  const counts = useMemo(() => ({
-    red: inServiceByType.filter((r) => r.band === "red").length,
-    yellow: inServiceByType.filter((r) => r.band === "yellow").length,
-    green: inServiceByType.filter((r) => r.band === "green").length,
-  }), [inServiceByType]);
+  const counts = useMemo(() => bandCounts(inServiceByType.map((r) => r.daysUntilDue)), [inServiceByType]);
 
   const expiredRows = useMemo(() => inServiceByType.filter((r) => r.overdue).sort((a, b) => a.expiration < b.expiration ? -1 : 1), [inServiceByType]);
 
@@ -196,7 +175,7 @@ export default function AnnualInspectionComplianceView({ onGoToWorkOrders, onGoT
     const q = query.trim().toLowerCase();
     return byType
       .filter((r) => showInactive || r.alvysStatus === "Active")
-      .filter((r) => !bandFilter || r.band === bandFilter)
+      .filter((r) => !bandFilter || statusBand(r.daysUntilDue) === bandFilter)
       .filter((r) => !q || [r.number, cityStateFromAddress(r.current_location), r.current_location, r.annual_inspection_notes]
         .some((v) => (v ?? "").toLowerCase().includes(q)))
       .sort((a, b) => (a.expiration < b.expiration ? -1 : a.expiration > b.expiration ? 1 : 0));
@@ -236,11 +215,7 @@ export default function AnnualInspectionComplianceView({ onGoToWorkOrders, onGoT
 
       <Card padding={14} style={{ marginBottom: 16 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            {["red", "yellow", "green"].map((band) => (
-              <CountChip key={band} band={band} count={counts[band]} active={bandFilter === band} onClick={() => toggleBandFilter(band)} />
-            ))}
-          </div>
+          <StatusBandChips counts={counts} active={bandFilter} onToggle={toggleBandFilter} />
           <div style={{ fontSize: 12, color: "var(--clg-text-muted)" }}>
             <span style={{ textTransform: "uppercase", letterSpacing: "0.08em", fontSize: 10.5, marginRight: 6 }}>As of</span>
             <strong style={{ color: "var(--clg-text-body)" }}>{fmtDate(new Date().toISOString().slice(0, 10))}</strong>
