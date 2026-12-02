@@ -27,6 +27,14 @@
 // Requires ALVYS_LOADS_SHEET_CSV_URLTRIPS secret (the published CSV link
 // for the trips/loads backup tab).
 
+//
+// Memory (2026-12-02): the backup sheet grew to ~53 MB / 334,000 rows (hourly snapshots since 2026-08-26)
+// and the original version, which read the whole CSV into one string and then built an object per row,
+// hit WORKER_RESOURCE_LIMIT. It now reads the CSV as a stream, line by line, and keeps only a compact
+// summary per load (earliest snapshot time, the first scheduled pickup seen, and the points in time at
+// which the assigned driver changed). Same result, memory proportional to the number of loads.
+
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -34,6 +42,8 @@ const corsHeaders = {
 };
 
 function splitCsvLine(line: string): string[] {
+  // Fast path: most lines have no quoted fields.
+  if (line.indexOf('"') < 0) return line.split(",");
   const cells: string[] = [];
   let cur = "";
   let inQuotes = false;
@@ -47,6 +57,27 @@ function splitCsvLine(line: string): string[] {
   return cells;
 }
 
+// Reads a fetch Response body as lines without ever holding the whole file.
+async function* streamLines(res: Response): AsyncGenerator<string> {
+  const reader = res.body!.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).replace(/\r$/, "");
+      buf = buf.slice(nl + 1);
+      if (line.length > 0) yield line;
+    }
+  }
+  buf += dec.decode();
+  const last = buf.replace(/\r$/, "");
+  if (last.trim().length > 0) yield last;
+}
+
 // The sheet's SnapshotTime is wall-clock, not UTC -- treated as UTC here
 // since we only need consistent relative ordering, not true UTC time.
 function parseSnapshotDate(s: string): number | null {
@@ -56,11 +87,108 @@ function parseSnapshotDate(s: string): number | null {
   return Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h ?? 0), Number(min ?? 0), Number(sec ?? 0));
 }
 
-interface Row {
-  snapshotMs: number;
-  loadNumber: string;
-  scheduledPickupMs: number | null;
-  tripDriverId: string;
+// Per-load summary built while streaming.
+interface LoadAgg {
+  minTs: number;          // earliest snapshot time seen
+  pickupTs: number;       // time of the earliest snapshot that carried a scheduled pickup
+  pickupMs: number | null;
+  ts: number[];           // times at which the assigned driver changed (first snapshot included)
+  drv: string[];          // the driver from that time on
+}
+
+async function computeStability(
+  lines: AsyncIterable<string>,
+  opts: { rangeStartMs: number; rangeEndMs: number; checkpointMs: number },
+) {
+  const { rangeStartMs, rangeEndMs, checkpointMs } = opts;
+  let header: string[] | null = null;
+  let iSnap = -1, iLoad = -1, iSched = -1, iDriver = -1;
+  const byLoad = new Map<string, LoadAgg>();
+  let rowsRead = 0;
+
+  for await (const line of lines) {
+    if (header === null) {
+      header = splitCsvLine(line);
+      const idx = (name: string) => header!.indexOf(name);
+      iSnap = idx("SnapshotTime"); iLoad = idx("LoadNumber"); iSched = idx("ScheduledPickupAt"); iDriver = idx("TripDriverId");
+      if (iSnap < 0 || iLoad < 0 || iSched < 0 || iDriver < 0) {
+        throw new Error(`Expected columns not found. Header was: ${header.join(", ")}`);
+      }
+      continue;
+    }
+    const cells = splitCsvLine(line);
+    const snapshotMs = parseSnapshotDate(cells[iSnap] ?? "");
+    const loadNumber = (cells[iLoad] ?? "").trim();
+    if (snapshotMs == null || !loadNumber) continue;
+    rowsRead += 1;
+    const scheduledPickupRaw = (cells[iSched] ?? "").trim();
+    const scheduledPickupMs = scheduledPickupRaw ? new Date(scheduledPickupRaw).getTime() : null;
+    const tripDriverId = (cells[iDriver] ?? "").trim();
+
+    let a = byLoad.get(loadNumber);
+    if (!a) { a = { minTs: Infinity, pickupTs: Infinity, pickupMs: null, ts: [], drv: [] }; byLoad.set(loadNumber, a); }
+    if (snapshotMs < a.minTs) a.minTs = snapshotMs;
+    if (scheduledPickupMs != null && !Number.isNaN(scheduledPickupMs) && snapshotMs < a.pickupTs) { a.pickupTs = snapshotMs; a.pickupMs = scheduledPickupMs; }
+    const n = a.ts.length;
+    // Only keep a point when the driver changes (or time runs backwards): an unchanged snapshot adds nothing.
+    if (n === 0 || snapshotMs < a.ts[n - 1] || a.drv[n - 1] !== tripDriverId) { a.ts.push(snapshotMs); a.drv.push(tripDriverId); }
+  }
+  if (header === null) throw new Error("Sheet CSV was empty");
+
+  let eligible = 0;
+  let stable = 0;
+  let loadsInRange = 0;
+  let loadsWithNoLeadTime = 0; // in range, but earliest snapshot isn't checkpointHours before pickup
+  let loadsWithNoDriverAtCheckpoint = 0; // had lead time, but no driver assigned yet at that point
+  const leadHoursSamples: number[] = [];
+  const changedLoads: { loadNumber: string; checkpointDriver: string; finalDriver: string }[] = [];
+
+  for (const [loadNumber, a] of byLoad) {
+    const scheduledPickupMs = a.pickupMs;
+    if (scheduledPickupMs == null) continue;
+    if (scheduledPickupMs < rangeStartMs || scheduledPickupMs > rangeEndMs) continue;
+    loadsInRange += 1;
+
+    leadHoursSamples.push((scheduledPickupMs - a.minTs) / 3600000);
+
+    const checkpointCutoff = scheduledPickupMs - checkpointMs;
+    if (a.minTs > checkpointCutoff) { loadsWithNoLeadTime += 1; continue; } // no snapshot old enough to check
+
+    const order = a.ts.map((_, i) => i).sort((x, y) => a.ts[x] - a.ts[y]);
+    let checkpointDriver: string | null = null;
+    let finalDriver: string | null = null;
+    for (const i of order) {
+      if (a.ts[i] <= checkpointCutoff) checkpointDriver = a.drv[i];
+      if (a.ts[i] <= scheduledPickupMs) finalDriver = a.drv[i];
+    }
+    if (!checkpointDriver) { loadsWithNoDriverAtCheckpoint += 1; continue; } // tracked early enough, but unassigned at that point
+    if (finalDriver === null) finalDriver = a.drv[order[order.length - 1]];
+
+    eligible += 1;
+    if (finalDriver === checkpointDriver) {
+      stable += 1;
+    } else {
+      changedLoads.push({ loadNumber, checkpointDriver, finalDriver: finalDriver || "(unassigned)" });
+    }
+  }
+
+  leadHoursSamples.sort((a, b) => a - b);
+  const medianLeadHours = leadHoursSamples.length ? leadHoursSamples[Math.floor(leadHoursSamples.length / 2)] : null;
+
+  return {
+    totalSnapshotRows: rowsRead,
+    loadsTracked: byLoad.size,
+    loadsInRange,
+    loadsWithNoLeadTime,
+    loadsWithNoDriverAtCheckpoint,
+    medianLeadHoursFromFirstSnapshotToPickup: medianLeadHours != null ? Math.round(medianLeadHours * 10) / 10 : null,
+    maxLeadHoursObserved: leadHoursSamples.length ? Math.round(leadHoursSamples[leadHoursSamples.length - 1] * 10) / 10 : null,
+    eligibleAssignments: eligible,
+    stableAssignments: stable,
+    stabilityPct: eligible > 0 ? Math.round((stable / eligible) * 1000) / 10 : null,
+    changedLoads: changedLoads.slice(0, 25),
+    changedLoadsTotal: changedLoads.length,
+  };
 }
 
 Deno.serve(async (req) => {
@@ -80,81 +208,15 @@ Deno.serve(async (req) => {
     // effective range end at now so we never score a still-in-flight load
     // against a "final" snapshot that isn't final yet.
     const requestedEndMs = new Date(endDate + "T23:59:59Z").getTime();
-    const nowMs = Date.now();
-    const rangeEndMs = Math.min(requestedEndMs, nowMs);
+    const rangeEndMs = Math.min(requestedEndMs, Date.now());
 
     const csvUrl = Deno.env.get("ALVYS_LOADS_SHEET_CSV_URLTRIPS");
     if (!csvUrl) throw new Error("ALVYS_LOADS_SHEET_CSV_URLTRIPS secret not set");
 
     const res = await fetch(csvUrl);
-    const text = await res.text();
-    if (!res.ok) throw new Error(`Sheet CSV fetch failed (${res.status}): ${text.slice(0, 500)}`);
+    if (!res.ok || !res.body) throw new Error(`Sheet CSV fetch failed (${res.status}): ${(await res.text()).slice(0, 500)}`);
 
-    const lines = text.split(/\r?\n/).filter((l) => l.length > 0);
-    const header = splitCsvLine(lines[0] ?? "");
-    const idx = (name: string) => header.indexOf(name);
-    const iSnap = idx("SnapshotTime"), iLoad = idx("LoadNumber"), iSched = idx("ScheduledPickupAt"), iDriver = idx("TripDriverId");
-    if (iSnap < 0 || iLoad < 0 || iSched < 0 || iDriver < 0) {
-      throw new Error(`Expected columns not found. Header was: ${header.join(", ")}`);
-    }
-
-    const rows: Row[] = [];
-    for (const line of lines.slice(1)) {
-      const cells = splitCsvLine(line);
-      const snapshotMs = parseSnapshotDate(cells[iSnap] ?? "");
-      const loadNumber = (cells[iLoad] ?? "").trim();
-      const scheduledPickupRaw = (cells[iSched] ?? "").trim();
-      const scheduledPickupMs = scheduledPickupRaw ? new Date(scheduledPickupRaw).getTime() : null;
-      const tripDriverId = (cells[iDriver] ?? "").trim();
-      if (snapshotMs == null || !loadNumber) continue;
-      rows.push({ snapshotMs, loadNumber, scheduledPickupMs, tripDriverId });
-    }
-
-    const byLoad = new Map<string, Row[]>();
-    for (const r of rows) {
-      const arr = byLoad.get(r.loadNumber) ?? [];
-      arr.push(r);
-      byLoad.set(r.loadNumber, arr);
-    }
-    for (const arr of byLoad.values()) arr.sort((a, b) => a.snapshotMs - b.snapshotMs);
-
-    let eligible = 0;
-    let stable = 0;
-    let loadsInRange = 0;
-    let loadsWithNoLeadTime = 0; // in range, but earliest snapshot isn't checkpointHours before pickup
-    let loadsWithNoDriverAtCheckpoint = 0; // had lead time, but no driver assigned yet at that point
-    const leadHoursSamples: number[] = [];
-    const changedLoads: { loadNumber: string; checkpointDriver: string; finalDriver: string }[] = [];
-
-    for (const [loadNumber, snaps] of byLoad) {
-      const scheduledPickupMs = snaps.find((s) => s.scheduledPickupMs != null)?.scheduledPickupMs ?? null;
-      if (scheduledPickupMs == null) continue;
-      if (scheduledPickupMs < rangeStartMs || scheduledPickupMs > rangeEndMs) continue;
-      loadsInRange += 1;
-
-      const earliestSnapMs = snaps[0].snapshotMs;
-      leadHoursSamples.push((scheduledPickupMs - earliestSnapMs) / 3600000);
-
-      const checkpointCutoff = scheduledPickupMs - checkpointMs;
-      const checkpointSnap = [...snaps].reverse().find((s) => s.snapshotMs <= checkpointCutoff);
-      if (!checkpointSnap) { loadsWithNoLeadTime += 1; continue; } // no snapshot old enough to check
-      if (!checkpointSnap.tripDriverId) { loadsWithNoDriverAtCheckpoint += 1; continue; } // tracked early enough, but unassigned at that point
-
-      const finalSnap = [...snaps].reverse().find((s) => s.snapshotMs <= scheduledPickupMs) ?? snaps[snaps.length - 1];
-      const finalDriver = finalSnap.tripDriverId;
-
-      eligible += 1;
-      if (finalDriver === checkpointSnap.tripDriverId) {
-        stable += 1;
-      } else {
-        changedLoads.push({ loadNumber, checkpointDriver: checkpointSnap.tripDriverId, finalDriver: finalDriver || "(unassigned)" });
-      }
-    }
-
-    leadHoursSamples.sort((a, b) => a - b);
-    const medianLeadHours = leadHoursSamples.length
-      ? leadHoursSamples[Math.floor(leadHoursSamples.length / 2)]
-      : null;
+    const result = await computeStability(streamLines(res), { rangeStartMs, rangeEndMs, checkpointMs });
 
     return new Response(JSON.stringify({
       checkpointHours: checkpointMs / 3600000,
@@ -162,18 +224,7 @@ Deno.serve(async (req) => {
       // loads scheduled to pick up after "now" are excluded rather than
       // scored against a not-yet-final snapshot.
       cappedToNow: rangeEndMs < requestedEndMs,
-      totalSnapshotRows: rows.length,
-      loadsTracked: byLoad.size,
-      loadsInRange,
-      loadsWithNoLeadTime,
-      loadsWithNoDriverAtCheckpoint,
-      medianLeadHoursFromFirstSnapshotToPickup: medianLeadHours != null ? Math.round(medianLeadHours * 10) / 10 : null,
-      maxLeadHoursObserved: leadHoursSamples.length ? Math.round(leadHoursSamples[leadHoursSamples.length - 1] * 10) / 10 : null,
-      eligibleAssignments: eligible,
-      stableAssignments: stable,
-      stabilityPct: eligible > 0 ? Math.round((stable / eligible) * 1000) / 10 : null,
-      changedLoads: changedLoads.slice(0, 25),
-      changedLoadsTotal: changedLoads.length,
+      ...result,
     }, null, 2), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

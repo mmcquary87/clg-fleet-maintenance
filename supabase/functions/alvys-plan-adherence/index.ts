@@ -28,6 +28,12 @@
 //
 // Requires ALVYS_LOADS_SHEET_CSV_URLTRIPS secret (the published CSV link
 // for the trips/loads backup tab).
+//
+// Memory (2026-12-02): the backup sheet is now ~53 MB / 334,000 rows, and reading it into one string and
+// building an object per row hit WORKER_RESOURCE_LIMIT. It is now read as a stream, line by line, and only
+// a compact per-load summary is kept (latest snapshot, first Dispatched snapshot, first populated
+// DeliveredAt, whether the load was ever Delivered). Same result as before, memory proportional to loads.
+
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -36,6 +42,7 @@ const corsHeaders = {
 };
 
 function splitCsvLine(line: string): string[] {
+  if (line.indexOf('"') < 0) return line.split(",");
   const cells: string[] = [];
   let cur = "";
   let inQuotes = false;
@@ -49,14 +56,25 @@ function splitCsvLine(line: string): string[] {
   return cells;
 }
 
-interface Row {
-  snapshotMs: number;
-  loadNumber: string;
-  tripStatus: string;
-  scheduledPickupMs: number | null;
-  scheduledDeliveryMs: number | null;
-  deliveredAtMs: number | null;
-  tripDriverId: string;
+// Reads a fetch Response body as lines without ever holding the whole file.
+async function* streamLines(res: Response): AsyncGenerator<string> {
+  const reader = res.body!.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).replace(/\r$/, "");
+      buf = buf.slice(nl + 1);
+      if (line.length > 0) yield line;
+    }
+  }
+  buf += dec.decode();
+  const last = buf.replace(/\r$/, "");
+  if (last.trim().length > 0) yield last;
 }
 
 // Same wall-clock-as-UTC handling as KPI 2 -- consistent relative
@@ -66,6 +84,21 @@ function parseSnapshotDate(s: string): number | null {
   if (!m) return null;
   const [, mo, d, y, h, min, sec] = m;
   return Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h ?? 0), Number(min ?? 0), Number(sec ?? 0));
+}
+
+interface Snap {
+  ms: number;
+  pickup: number | null;
+  delivery: number | null;
+  driver: string;
+}
+
+interface LoadAgg {
+  everDelivered: boolean;
+  deliveredAtTs: number;          // snapshot time of the earliest row that had DeliveredAt populated
+  deliveredAtMs: number | null;
+  dispatch: Snap | null;          // earliest snapshot with TripStatus "Dispatched"
+  final: Snap;                    // latest snapshot
 }
 
 Deno.serve(async (req) => {
@@ -86,45 +119,51 @@ Deno.serve(async (req) => {
     if (!csvUrl) throw new Error("ALVYS_LOADS_SHEET_CSV_URLTRIPS secret not set");
 
     const res = await fetch(csvUrl);
-    const text = await res.text();
-    if (!res.ok) throw new Error(`Sheet CSV fetch failed (${res.status}): ${text.slice(0, 500)}`);
-
-    const lines = text.split(/\r?\n/).filter((l) => l.length > 0);
-    const header = splitCsvLine(lines[0] ?? "");
-    const idx = (name: string) => header.indexOf(name);
-    const iSnap = idx("SnapshotTime"), iLoad = idx("LoadNumber"), iTripStatus = idx("TripStatus");
-    const iSchedPickup = idx("ScheduledPickupAt"), iSchedDelivery = idx("ScheduledDeliveryAt");
-    const iDeliveredAt = idx("DeliveredAt"), iDriver = idx("TripDriverId");
-    if ([iSnap, iLoad, iTripStatus, iSchedPickup, iSchedDelivery, iDeliveredAt, iDriver].some((i) => i < 0)) {
-      throw new Error(`Expected columns not found. Header was: ${header.join(", ")}`);
-    }
+    if (!res.ok || !res.body) throw new Error(`Sheet CSV fetch failed (${res.status}): ${(await res.text()).slice(0, 500)}`);
 
     const parseTs = (raw: string) => (raw ? new Date(raw).getTime() : null);
 
-    const rows: Row[] = [];
-    for (const line of lines.slice(1)) {
-      const cells = splitCsvLine(line);
-      const snapshotMs = parseSnapshotDate(cells[iSnap] ?? "");
-      const loadNumber = (cells[iLoad] ?? "").trim();
-      if (snapshotMs == null || !loadNumber) continue;
-      rows.push({
-        snapshotMs,
-        loadNumber,
-        tripStatus: (cells[iTripStatus] ?? "").trim(),
-        scheduledPickupMs: parseTs((cells[iSchedPickup] ?? "").trim()),
-        scheduledDeliveryMs: parseTs((cells[iSchedDelivery] ?? "").trim()),
-        deliveredAtMs: parseTs((cells[iDeliveredAt] ?? "").trim()),
-        tripDriverId: (cells[iDriver] ?? "").trim(),
-      });
-    }
+    let header: string[] | null = null;
+    let iSnap = -1, iLoad = -1, iTripStatus = -1, iSchedPickup = -1, iSchedDelivery = -1, iDeliveredAt = -1, iDriver = -1;
+    const byLoad = new Map<string, LoadAgg>();
 
-    const byLoad = new Map<string, Row[]>();
-    for (const r of rows) {
-      const arr = byLoad.get(r.loadNumber) ?? [];
-      arr.push(r);
-      byLoad.set(r.loadNumber, arr);
+    for await (const line of streamLines(res)) {
+      if (header === null) {
+        header = splitCsvLine(line);
+        const idx = (name: string) => header!.indexOf(name);
+        iSnap = idx("SnapshotTime"); iLoad = idx("LoadNumber"); iTripStatus = idx("TripStatus");
+        iSchedPickup = idx("ScheduledPickupAt"); iSchedDelivery = idx("ScheduledDeliveryAt");
+        iDeliveredAt = idx("DeliveredAt"); iDriver = idx("TripDriverId");
+        if ([iSnap, iLoad, iTripStatus, iSchedPickup, iSchedDelivery, iDeliveredAt, iDriver].some((i) => i < 0)) {
+          throw new Error(`Expected columns not found. Header was: ${header.join(", ")}`);
+        }
+        continue;
+      }
+      const cells = splitCsvLine(line);
+      const ms = parseSnapshotDate(cells[iSnap] ?? "");
+      const loadNumber = (cells[iLoad] ?? "").trim();
+      if (ms == null || !loadNumber) continue;
+
+      const snap: Snap = {
+        ms,
+        pickup: parseTs((cells[iSchedPickup] ?? "").trim()),
+        delivery: parseTs((cells[iSchedDelivery] ?? "").trim()),
+        driver: (cells[iDriver] ?? "").trim(),
+      };
+      const tripStatus = (cells[iTripStatus] ?? "").trim();
+      const deliveredAt = parseTs((cells[iDeliveredAt] ?? "").trim());
+
+      let a = byLoad.get(loadNumber);
+      if (!a) {
+        a = { everDelivered: false, deliveredAtTs: Infinity, deliveredAtMs: null, dispatch: null, final: snap };
+        byLoad.set(loadNumber, a);
+      }
+      if (tripStatus === "Delivered") a.everDelivered = true;
+      if (deliveredAt != null && ms < a.deliveredAtTs) { a.deliveredAtTs = ms; a.deliveredAtMs = deliveredAt; }
+      if (tripStatus === "Dispatched" && (a.dispatch === null || ms < a.dispatch.ms)) a.dispatch = snap;
+      if (ms >= a.final.ms) a.final = snap;
     }
-    for (const arr of byLoad.values()) arr.sort((a, b) => a.snapshotMs - b.snapshotMs);
+    if (header === null) throw new Error("Sheet CSV was empty");
 
     let eligible = 0;
     let adherent = 0;
@@ -138,23 +177,21 @@ Deno.serve(async (req) => {
       finalDriver: string;
     }[] = [];
 
-    for (const [loadNumber, snaps] of byLoad) {
-      const finalSnap = snaps[snaps.length - 1];
-      const everDelivered = snaps.some((s) => s.tripStatus === "Delivered");
-      if (!everDelivered) { notDelivered += 1; continue; }
+    for (const [loadNumber, a] of byLoad) {
+      if (!a.everDelivered) { notDelivered += 1; continue; }
 
       // Completion date: DeliveredAt if the sheet ever populated it for
       // this load, else the last snapshot's own time as a proxy.
-      const deliveredAtMs = snaps.find((s) => s.deliveredAtMs != null)?.deliveredAtMs ?? finalSnap.snapshotMs;
+      const deliveredAtMs = a.deliveredAtMs ?? a.final.ms;
       if (deliveredAtMs < rangeStartMs || deliveredAtMs > rangeEndMs) continue;
 
-      const dispatchSnap = snaps.find((s) => s.tripStatus === "Dispatched");
+      const dispatchSnap = a.dispatch;
       if (!dispatchSnap) { deliveredButNoDispatchCheckpoint += 1; continue; }
 
       eligible += 1;
-      const scheduleChanged = dispatchSnap.scheduledPickupMs !== finalSnap.scheduledPickupMs
-        || dispatchSnap.scheduledDeliveryMs !== finalSnap.scheduledDeliveryMs;
-      const driverChanged = dispatchSnap.tripDriverId !== finalSnap.tripDriverId;
+      const finalSnap = a.final;
+      const scheduleChanged = dispatchSnap.pickup !== finalSnap.pickup || dispatchSnap.delivery !== finalSnap.delivery;
+      const driverChanged = dispatchSnap.driver !== finalSnap.driver;
 
       if (!scheduleChanged && !driverChanged) {
         adherent += 1;
@@ -163,8 +200,8 @@ Deno.serve(async (req) => {
           loadNumber,
           scheduleChanged,
           driverChanged,
-          plannedDriver: dispatchSnap.tripDriverId || "(unassigned)",
-          finalDriver: finalSnap.tripDriverId || "(unassigned)",
+          plannedDriver: dispatchSnap.driver || "(unassigned)",
+          finalDriver: finalSnap.driver || "(unassigned)",
         });
       }
     }
