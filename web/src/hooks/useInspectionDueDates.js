@@ -13,7 +13,7 @@ export function useInspectionDueDates() {
       for (let from = 0; ; from += 1000) {
         const { data, error } = await supabase
           .from("units")
-          .select("id, last_annual_inspection_date, last_midtrip_date, midtrip_interval_days")
+          .select("id, is_active, last_annual_inspection_date, last_midtrip_date, midtrip_interval_days")
           .order("id").range(from, from + 999);
         if (error || !data) break;
         data.forEach((u) => units.set(u.id, u));

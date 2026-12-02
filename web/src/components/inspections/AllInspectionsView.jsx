@@ -8,7 +8,7 @@ import { useFiledMidTripInspections } from "../../hooks/useFiledMidTripInspectio
 import { useFiledAnnualInspections } from "../../hooks/useFiledAnnualInspections";
 import { downloadCsv } from "../../lib/exportCsv";
 import { useInspectionDueDates } from "../../hooks/useInspectionDueDates";
-import { unitNextDue, daysUntil, latestIds } from "../../lib/inspectionDue";
+import { unitNextDue, daysUntil, latestIds, statusBand, STATUS_BANDS } from "../../lib/inspectionDue";
 import NextDueCell from "./NextDueCell";
 
 const PANEL_STYLE = { background: "var(--clg-surface-card)", borderRadius: "var(--clg-radius-md)", boxShadow: "var(--clg-shadow-resting)", padding: 16 };
@@ -74,7 +74,7 @@ export default function AllInspectionsView() {
       (!range?.end || r.inspected_at <= range.end) &&
       (!unitType || r.unit_type === unitType) &&
       (!result || r.result === result) &&
-      (!dueFilter || (dueFilter === "overdue" ? r.nextDueDays != null && r.nextDueDays < 0 : r.nextDueDays != null && r.nextDueDays <= 30)) &&
+      (!dueFilter || statusBand(r.nextDueDays) === dueFilter) &&
       (!q || [r.unitNumber, r.who].some((v) => (v ?? "").toLowerCase().includes(q))));
   }, [all, range, query, unitType, result, dueFilter]);
 
@@ -182,7 +182,7 @@ export default function AllInspectionsView() {
         <Input type="search" aria-label="Search inspections" placeholder="Search unit or inspector…" value={query} onChange={(e) => setQuery(e.target.value)} />
         <Select aria-label="Filter by unit type" value={unitType} onChange={(e) => setUnitType(e.target.value)} placeholder="Trucks & trailers" options={[{ value: "Truck", label: "Trucks" }, { value: "Trailer", label: "Trailers" }]} />
         <Select aria-label="Filter by result" value={result} onChange={(e) => setResult(e.target.value)} placeholder="All results" options={[{ value: "passed", label: "Passed" }, { value: "repaired", label: "Passed after repair" }, { value: "failed", label: "Needs attention" }]} />
-        <Select aria-label="Filter by next due" value={dueFilter} onChange={(e) => setDueFilter(e.target.value)} placeholder="Any next due" options={[{ value: "overdue", label: "Overdue" }, { value: "soon", label: "Due within 30 days" }]} />
+        <Select aria-label="Filter by next due" value={dueFilter} onChange={(e) => setDueFilter(e.target.value)} placeholder="Any next due" options={STATUS_BANDS.map((b) => ({ value: b.id, label: b.label.charAt(0).toUpperCase() + b.label.slice(1) }))} />
         {filtersActive && <Button size="sm" variant="outline" onClick={() => { setQuery(""); setUnitType(""); setResult(""); setDueFilter(""); }}>Clear</Button>}
       </div>
       <div style={{ fontSize: 12.5, color: "var(--clg-text-muted)", margin: "12px 0 6px" }}>

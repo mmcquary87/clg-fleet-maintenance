@@ -50,3 +50,24 @@ export function latestIds(rows) {
   }
   return new Set([...best.values()].map((r) => `${r.kind}:${r.id}`));
 }
+
+// Status bands for the Inspections summary bar (Annual and Mid-Trip). Urgency decreases along the brand's
+// blue-grey ramp, not a traffic light: Ruby, Royal, Navy, Pewter, Mercury (all existing tokens).
+export const STATUS_BANDS = [
+  { id: "red", label: "overdue or due inside 14 days", color: "var(--clg-ruby)", text: "var(--clg-ruby)", test: (d) => d < 14 },
+  { id: "b14", label: "due in 14 to 29 days", color: "var(--clg-royal)", text: "var(--clg-royal)", test: (d) => d >= 14 && d <= 29 },
+  { id: "b30", label: "due in 30 to 59 days", color: "var(--clg-navy)", text: "var(--clg-navy)", test: (d) => d >= 30 && d <= 59 },
+  { id: "b60", label: "due in 60 to 89 days", color: "var(--clg-pewter)", text: "var(--clg-pewter)", test: (d) => d >= 60 && d <= 89 },
+  { id: "b90", label: "due in 90 days or more", color: "var(--clg-mercury)", text: "var(--clg-cool)", test: (d) => d >= 90 },
+];
+
+export function statusBand(days) {
+  if (days == null) return null;
+  return STATUS_BANDS.find((b) => b.test(days))?.id ?? null;
+}
+
+export function bandCounts(daysList) {
+  const counts = Object.fromEntries(STATUS_BANDS.map((b) => [b.id, 0]));
+  daysList.forEach((d) => { const id = statusBand(d); if (id) counts[id] += 1; });
+  return counts;
+}
