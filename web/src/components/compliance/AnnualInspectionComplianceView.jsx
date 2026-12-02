@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { Card, Badge, Button, Toggle, Alert, Eyebrow } from "../../ds";
+import { Card, Badge, Button, Input, Toggle, Alert, Eyebrow } from "../../ds";
 import { useAnnualInspectionCompliance } from "../../hooks/useAnnualInspectionCompliance";
 import { downloadCsv } from "../../lib/exportCsv";
 import { cityStateFromAddress } from "../../lib/formatLocation";
@@ -174,6 +174,7 @@ export default function AnnualInspectionComplianceView({ onGoToWorkOrders, onGoT
   const [showInactive, setShowInactive] = useState(false);
   const [bandFilter, setBandFilter] = useState(null);
   const [expandedId, setExpandedId] = useState(null);
+  const [query, setQuery] = useState("");
 
   const setTypeFilterAndCollapse = (v) => { setTypeFilter(v); setExpandedId(null); };
   const setShowInactiveAndCollapse = (v) => { setShowInactive(v); setExpandedId(null); };
@@ -192,11 +193,14 @@ export default function AnnualInspectionComplianceView({ onGoToWorkOrders, onGoT
   const expiredRows = useMemo(() => inServiceByType.filter((r) => r.overdue).sort((a, b) => a.expiration < b.expiration ? -1 : 1), [inServiceByType]);
 
   const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
     return byType
       .filter((r) => showInactive || r.alvysStatus === "Active")
       .filter((r) => !bandFilter || r.band === bandFilter)
+      .filter((r) => !q || [r.number, cityStateFromAddress(r.current_location), r.current_location, r.annual_inspection_notes]
+        .some((v) => (v ?? "").toLowerCase().includes(q)))
       .sort((a, b) => (a.expiration < b.expiration ? -1 : a.expiration > b.expiration ? 1 : 0));
-  }, [byType, showInactive, bandFilter]);
+  }, [byType, showInactive, bandFilter, query]);
 
   const exportCsv = () => {
     downloadCsv("annual-inspection-compliance.csv", visible, [
@@ -248,6 +252,15 @@ export default function AnnualInspectionComplianceView({ onGoToWorkOrders, onGoT
       </Card>
 
       <div style={{ display: "flex", alignItems: "center", gap: 20, marginBottom: 16, flexWrap: "wrap" }}>
+        <div style={{ width: 280 }}>
+          <Input
+            type="search"
+            aria-label="Search units"
+            placeholder="Search unit, location, notes…"
+            value={query}
+            onChange={(e) => { setQuery(e.target.value); setExpandedId(null); }}
+          />
+        </div>
         <div style={{ display: "flex", gap: 6 }}>
           {TYPE_FILTERS.map((f) => (
             <button
@@ -271,7 +284,7 @@ export default function AnnualInspectionComplianceView({ onGoToWorkOrders, onGoT
             : `${outOfServiceCount} out-of-service unit${outOfServiceCount === 1 ? "" : "s"} hidden`}
         </span>
         <span style={{ marginLeft: "auto", fontSize: 12, color: "var(--clg-text-muted)" }}>
-          Sorted by expiration, soonest first{bandFilter ? " · filtered to one status band" : ""}
+          Sorted by expiration, soonest first{bandFilter ? " · filtered to one status band" : ""}{query.trim() ? ` · ${visible.length} match${visible.length === 1 ? "" : "es"}` : ""}
         </span>
       </div>
 
@@ -280,7 +293,7 @@ export default function AnnualInspectionComplianceView({ onGoToWorkOrders, onGoT
           <Loader2 size={18} className="spin" />
         </div>
       ) : visible.length === 0 ? (
-        <EmptyState title="No units match" body="Try a different type filter, clear the status band filter, or show out-of-service units." />
+        <EmptyState title="No units match" body="Try a different search or type filter, clear the status band filter, or show out-of-service units." />
       ) : (
         <Card padding={0} style={{ overflow: "hidden", overflowX: "auto" }}>
           <table style={{ width: "100%", minWidth: 980, borderCollapse: "collapse", fontSize: 13 }}>
