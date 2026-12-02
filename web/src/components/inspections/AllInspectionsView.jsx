@@ -7,6 +7,9 @@ import AnnualReportView from "../shared/AnnualReportView";
 import { useFiledMidTripInspections } from "../../hooks/useFiledMidTripInspections";
 import { useFiledAnnualInspections } from "../../hooks/useFiledAnnualInspections";
 import { downloadCsv } from "../../lib/exportCsv";
+import { useInspectionDueDates } from "../../hooks/useInspectionDueDates";
+import { unitNextDue, daysUntil, latestIds } from "../../lib/inspectionDue";
+import NextDueCell from "./NextDueCell";
 
 const PANEL_STYLE = { background: "var(--clg-surface-card)", borderRadius: "var(--clg-radius-md)", boxShadow: "var(--clg-shadow-resting)", padding: 16 };
 const KIND_LABEL = { annual: "Annual", midtrip: "Mid-trip" };
@@ -37,20 +40,32 @@ export default function AllInspectionsView() {
   const [query, setQuery] = useState("");
   const [unitType, setUnitType] = useState("");
   const [result, setResult] = useState("");
+  const [dueFilter, setDueFilter] = useState("");
   const [sortBy, setSortBy] = useState("inspected_at");
   const [sortDir, setSortDir] = useState("desc");
   const [open, setOpen] = useState(null); // { kind, id }
 
-  const all = useMemo(() => [
+  const sched = useInspectionDueDates();
+  const base = useMemo(() => [
     ...ann.inspections.map((i) => ({
-      key: `annual:${i.id}`, kind: "annual", id: i.id, inspected_at: i.inspected_at, unitNumber: i.unit?.number ?? null,
+      key: `annual:${i.id}`, kind: "annual", id: i.id, unitId: i.unit_id, inspected_at: i.inspected_at, unitNumber: i.unit?.number ?? null,
       unit_type: i.unit_type, result: i.result, summary: i.summary, flaggedCount: i.flaggedCount, who: i.inspector_name, raw: i,
     })),
     ...mid.inspections.map((i) => ({
-      key: `midtrip:${i.id}`, kind: "midtrip", id: i.id, inspected_at: i.inspected_at, unitNumber: i.unit?.number ?? null,
+      key: `midtrip:${i.id}`, kind: "midtrip", id: i.id, unitId: i.unit_id, inspected_at: i.inspected_at, unitNumber: i.unit?.number ?? null,
       unit_type: i.unit_type, result: i.result, summary: false, flaggedCount: i.flaggedCount, who: i.mechanic_name, raw: i,
     })),
   ], [ann.inspections, mid.inspections]);
+
+  // Next due: only a unit's latest inspection of each kind carries it.
+  const all = useMemo(() => {
+    const latest = latestIds(base);
+    return base.map((r) => {
+      if (!latest.has(r.key)) return { ...r, nextDue: null, nextDueDays: null };
+      const nextDue = unitNextDue(r.kind, sched.units.get(r.unitId), sched.alvys.get(`${r.kind}:${r.unitId}`), r.inspected_at);
+      return { ...r, nextDue, nextDueDays: daysUntil(nextDue) };
+    });
+  }, [base, sched.units, sched.alvys]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -59,11 +74,12 @@ export default function AllInspectionsView() {
       (!range?.end || r.inspected_at <= range.end) &&
       (!unitType || r.unit_type === unitType) &&
       (!result || r.result === result) &&
+      (!dueFilter || (dueFilter === "overdue" ? r.nextDueDays != null && r.nextDueDays < 0 : r.nextDueDays != null && r.nextDueDays <= 30)) &&
       (!q || [r.unitNumber, r.who].some((v) => (v ?? "").toLowerCase().includes(q))));
-  }, [all, range, query, unitType, result]);
+  }, [all, range, query, unitType, result, dueFilter]);
 
   const sorted = useMemo(() => {
-    const val = (r) => (sortBy === "unit" ? r.unitNumber : r[sortBy]);
+    const val = (r) => (sortBy === "unit" ? r.unitNumber : sortBy === "nextDue" ? r.nextDue : r[sortBy]);
     return [...filtered].sort((a, b) => {
       const av = val(a), bv = val(b);
       if (av == null && bv == null) return 0;
@@ -92,6 +108,11 @@ export default function AllInspectionsView() {
           <span style={{ fontSize: 13, color: "var(--clg-text-muted)" }}>
             {KIND_LABEL[current.kind]} inspection · {fmtDate(current.inspected_at)}{current.who ? ` · ${current.who}` : ""}
           </span>
+          {current.nextDue && (
+            <span style={{ fontSize: 13, color: "var(--clg-text-muted)", display: "inline-flex", alignItems: "center", gap: 6 }}>
+              Next due {fmtDate(current.nextDue)} <NextDueCell.Pill days={current.nextDueDays} />
+            </span>
+          )}
         </div>
         {current.kind === "annual"
           ? <AnnualReportView inspection={current.raw} unitNumber={current.unitNumber} height={900} />
@@ -101,7 +122,7 @@ export default function AllInspectionsView() {
   }
 
   const count = (r) => all.filter((i) => i.result === r).length;
-  const filtersActive = !!(range || query || unitType || result);
+  const filtersActive = !!(range || query || unitType || result || dueFilter);
 
   const rows = sorted.map((r) => ({
     inspected_at: fmtDate(r.inspected_at),
@@ -110,6 +131,7 @@ export default function AllInspectionsView() {
     unit_type: r.unit_type ?? "—",
     result: <StatusPill tone={TONE[r.result]}>{resultLabel(r)}</StatusPill>,
     flaggedCount: r.flaggedCount > 0 ? r.flaggedCount : <span style={{ color: "var(--clg-text-muted)" }}>0</span>,
+    nextDue: <NextDueCell date={r.nextDue} days={r.nextDueDays} />,
     who: r.who ?? "—",
     form: <Button size="sm" variant="outline" onClick={() => setOpen({ kind: r.kind, id: r.id })}>{r.kind === "annual" ? "View report" : "View form"}</Button>,
   }));
@@ -121,6 +143,7 @@ export default function AllInspectionsView() {
     { label: "Type", value: (r) => r.unit_type },
     { label: "Result", value: (r) => resultLabel(r) },
     { label: "Flagged / repaired lines", value: (r) => r.flaggedCount },
+    { label: "Next due", value: (r) => r.nextDue ?? "" },
     { label: "Inspector / mechanic", value: (r) => r.who },
   ]);
 
@@ -155,11 +178,12 @@ export default function AllInspectionsView() {
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 18 }}>
         <DateRangeFilter onChange={setRange} defaultPresetId="all" />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(200px, 1.4fr) 200px 210px auto", gap: 12, alignItems: "center", marginTop: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(200px, 1.4fr) 200px 210px 210px auto", gap: 12, alignItems: "center", marginTop: 12 }}>
         <Input type="search" aria-label="Search inspections" placeholder="Search unit or inspector…" value={query} onChange={(e) => setQuery(e.target.value)} />
         <Select aria-label="Filter by unit type" value={unitType} onChange={(e) => setUnitType(e.target.value)} placeholder="Trucks & trailers" options={[{ value: "Truck", label: "Trucks" }, { value: "Trailer", label: "Trailers" }]} />
         <Select aria-label="Filter by result" value={result} onChange={(e) => setResult(e.target.value)} placeholder="All results" options={[{ value: "passed", label: "Passed" }, { value: "repaired", label: "Passed after repair" }, { value: "failed", label: "Needs attention" }]} />
-        {filtersActive && <Button size="sm" variant="outline" onClick={() => { setQuery(""); setUnitType(""); setResult(""); }}>Clear</Button>}
+        <Select aria-label="Filter by next due" value={dueFilter} onChange={(e) => setDueFilter(e.target.value)} placeholder="Any next due" options={[{ value: "overdue", label: "Overdue" }, { value: "soon", label: "Due within 30 days" }]} />
+        {filtersActive && <Button size="sm" variant="outline" onClick={() => { setQuery(""); setUnitType(""); setResult(""); setDueFilter(""); }}>Clear</Button>}
       </div>
       <div style={{ fontSize: 12.5, color: "var(--clg-text-muted)", margin: "12px 0 6px" }}>
         {filtersActive ? `Showing ${sorted.length} of ${all.length}` : `${all.length} inspection${all.length === 1 ? "" : "s"}`}
@@ -173,6 +197,7 @@ export default function AllInspectionsView() {
           { key: "unit_type", label: "Type" },
           { key: "result", label: "Result", sortable: false },
           { key: "flaggedCount", label: "Flagged", align: "right" },
+          { key: "nextDue", label: "Next due" },
           { key: "who", label: "Inspector / mechanic" },
           { key: "form", label: "", sortable: false, align: "right" },
         ]}
