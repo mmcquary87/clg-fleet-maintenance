@@ -131,7 +131,7 @@ export default function MidTripInspectionsView() {
           <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 18 }}>
             <DateRangeFilter onChange={setRange} defaultPresetId="all" />
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(200px, 1.4fr) 160px 200px auto", gap: 12, alignItems: "center", marginTop: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(200px, 1.4fr) 200px 210px auto", gap: 12, alignItems: "center", marginTop: 12 }}>
             <Input type="search" aria-label="Search inspections" placeholder="Search unit, mechanic, driver…" value={query} onChange={(e) => setQuery(e.target.value)} />
             <Select aria-label="Filter by type" value={type} onChange={(e) => setType(e.target.value)} placeholder="Trucks & trailers" options={[{ value: "Truck", label: "Trucks" }, { value: "Trailer", label: "Trailers" }]} />
             <Select aria-label="Filter by result" value={result} onChange={(e) => setResult(e.target.value)} placeholder="All results" options={[{ value: "passed", label: "Passed" }, { value: "repaired", label: "Passed after repair" }, { value: "failed", label: "Failed, not re-checked" }]} />

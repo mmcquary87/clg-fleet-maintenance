@@ -21,8 +21,7 @@ import ReloadsView from "./components/reloads/ReloadsView";
 import MechanicView from "./components/mechanic/MechanicView";
 import DriverHomeTimeView from "./components/driver/DriverHomeTimeView";
 import InsuranceView from "./components/insurance/InsuranceView";
-import AnnualInspectionComplianceView from "./components/compliance/AnnualInspectionComplianceView";
-import MidTripInspectionsView from "./components/inspections/MidTripInspectionsView";
+import InspectionsView from "./components/inspections/InspectionsView";
 import RecruitingHomeView from "./components/recruiting/RecruitingHomeView";
 import RecruitingView from "./components/recruiting/RecruitingView";
 import OnboardingView from "./components/onboarding/OnboardingView";
@@ -51,8 +50,7 @@ const PAGE_META = {
   units: { group: "Fleet", page: "Units" },
   vendors: { group: "Fleet", page: "Vendors" },
   insurance: { group: "Fleet", page: "Insurance" },
-  annualCompliance: { group: "Fleet", page: "Annual Inspections" },
-  midTripInspections: { group: "Fleet", page: "Mid-Trip Inspections" },
+  inspections: { group: "Fleet", page: "Inspections" },
   roster: { group: "Drivers", page: "Drivers" },
   hometime: { group: "Drivers", page: "Home time" },
   myHomeTime: { group: "Home time", page: "Request home time" },
@@ -93,6 +91,8 @@ const LAST_TAB_STORAGE_KEY = "clg_dashboard_last_tab";
 function initialTab() {
   try {
     const stored = localStorage.getItem(LAST_TAB_STORAGE_KEY);
+    // The two inspection pages were merged into one "Inspections" tab.
+    if (stored === "annualCompliance" || stored === "midTripInspections") return "inspections";
     return stored && PAGE_META[stored] ? stored : "board";
   } catch {
     return "board";
@@ -206,8 +206,7 @@ export default function Dashboard({ session }) {
           {effectiveTab === "units" && <UnitsView canViewAssetLifecycle={profile?.role !== "mechanic"} />}
           {effectiveTab === "vendors" && <VendorsView />}
           {effectiveTab === "insurance" && !isMechanic && <InsuranceView onGoToUnits={() => setTab("units")} />}
-          {effectiveTab === "annualCompliance" && <AnnualInspectionComplianceView onGoToWorkOrders={goToWorkOrders} onGoToUnits={() => setTab("units")} />}
-          {effectiveTab === "midTripInspections" && <MidTripInspectionsView />}
+          {effectiveTab === "inspections" && <InspectionsView onGoToWorkOrders={goToWorkOrders} onGoToUnits={() => setTab("units")} />}
           {effectiveTab === "roster" && <RosterView session={session} />}
           {effectiveTab === "hometime" && <HomeTimeView session={session} />}
           {effectiveTab === "driverSafety" && <DriverSafetyView />}
