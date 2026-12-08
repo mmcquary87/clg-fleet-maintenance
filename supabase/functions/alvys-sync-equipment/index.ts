@@ -150,6 +150,20 @@ async function fetchAllPages(token: string, path: string, extraBody: Record<stri
   return items;
 }
 
+// Alvys makes arrive in mixed spellings/caps ("FREIGHTLINER", "Frieghtliner", "Hyndai", ...).
+// Normalise to one spelling so reports and exports (e.g. the insurance unit-values sheet) are clean.
+function normalizeMake(m: string | null | undefined): string | null {
+  const t = (m ?? "").trim();
+  if (!t) return null;
+  const k = t.toLowerCase();
+  if (["hyundai", "hyndai", "hyundia", "hyundi"].includes(k)) return "Hyundai";
+  if (["freightliner", "frieghtliner"].includes(k)) return "Freightliner";
+  if (["international", "internaitonal", "inernational"].includes(k)) return "International";
+  if (k === "volvo") return "Volvo";
+  if (k === "kenworth") return "Kenworth";
+  return t;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -168,7 +182,7 @@ Deno.serve(async (req) => {
     const alvysUnits = [
       ...trucks.map((t) => ({
         number: t.TruckNum, type: "Truck", vin: t.VinNumber ?? null, alvys_asset_id: t.Id,
-        year: t.Year ?? null, make: t.Make ?? null, model: t.Model ?? null, fuel_type: t.FuelType ?? null,
+        year: t.Year ?? null, make: normalizeMake(t.Make), model: t.Model ?? null, fuel_type: t.FuelType ?? null,
         is_active: true, inspection_due_date: t.InspectionExpirationDate ?? null,
         plate_number: t.LicenseNum ?? null, plate_state: t.LicenseState ?? null,
         plate_country: t.LicenseCountry ?? null, plate_expires_at: t.LicenseExpirationDate ?? null,
@@ -178,7 +192,7 @@ Deno.serve(async (req) => {
       })),
       ...trailers.map((t) => ({
         number: t.TrailerNum, type: "Trailer", vin: t.VinNum ?? null, alvys_asset_id: t.Id,
-        year: t.Year ?? null, make: t.Make ?? null, model: t.EquipmentType ?? null, fuel_type: null,
+        year: t.Year ?? null, make: normalizeMake(t.Make), model: t.EquipmentType ?? null, fuel_type: null,
         is_active: true, inspection_due_date: t.InspectionExpiresAt ?? null,
         plate_number: t.LicenseNum ?? null, plate_state: t.LicenseState ?? null,
         plate_country: t.LicenseCountry ?? null, plate_expires_at: t.LicenseExpirationDate ?? null,

@@ -13,7 +13,7 @@ const UNIT_SELECT =
   "last_grease_fifth_wheel_date, grease_fifth_wheel_interval_days, last_grease_chassis_date, grease_chassis_interval_days, " +
   "ownership, owner_operator_assigned, plate_number, plate_state, plate_country, plate_expires_at, lease_reference, lease_status_note, in_service_date, " +
   "current_market_value, current_market_value_date, market_value_mom_depreciation_pct, " +
-  "can_move_load, issue_tag, issue_tag_note";
+  "can_move_load, issue_tag, issue_tag_note, identity_locked";
 
 const ORDER_SELECT =
   "id, category, description, complaint, cost, status, date_opened, date_closed, " +
@@ -93,5 +93,24 @@ export function useUnitDetail(unitId) {
     return err;
   };
 
-  return { unit, orders, openDefects, recentFaults, trip, hos, maintenanceDue, loading, error, reload: load, updateSchedule };
+  // Year/make/model/VIN are overwritten by the Alvys equipment sync every 6 hours, so edits go through
+  // set_unit_identity(), which also locks them against the sync (lock=false hands control back to Alvys).
+  const setIdentity = async ({ year, make, model, vin, lock = true }) => {
+    const { error: err } = await supabase.rpc("set_unit_identity", {
+      p_unit: unitId, p_year: year ? Number(year) : null, p_make: make ?? null, p_model: model ?? null, p_vin: vin ?? null, p_lock: lock,
+    });
+    if (!err) await load();
+    return err;
+  };
+
+  // NHTSA VIN decode via the decode-vin edge function. Returns { result } or { error }.
+  const decodeVin = async (vin) => {
+    const { data, error: fnError } = await supabase.functions.invoke("decode-vin", { body: { vin } });
+    if (fnError || data?.error) return { error: data?.error || fnError?.message };
+    const r = data?.results?.[0];
+    if (!r || r.error) return { error: r?.error || "No result" };
+    return { result: r };
+  };
+
+  return { unit, orders, openDefects, recentFaults, trip, hos, maintenanceDue, loading, error, reload: load, updateSchedule, setIdentity, decodeVin };
 }

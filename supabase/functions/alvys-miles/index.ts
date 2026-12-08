@@ -58,21 +58,39 @@ async function getAlvysToken(): Promise<string> {
   return (await res.json()).access_token;
 }
 
+// Alvys sits behind Cloudflare, which answers a burst of rapid requests with 429 / error 1015 ("You are
+// being rate limited") and blocks the caller for a while. A month of trips is 10+ pages of 150, so this
+// paces the paging and retries a 429 with backoff instead of failing the whole page of the app.
+const PAGE_GAP_MS = 300;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function searchTripsPage(token: string, body: Record<string, unknown>, label: string) {
+  let wait = 3000;
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(`${ALVYS_API_BASE}/trips/search`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+    const text = await res.text();
+    if (res.ok) return text;
+    if (res.status === 429 && attempt < 5) { await sleep(wait); wait *= 2; continue; }
+    const short = text.includes("1015") || text.includes("rate limited")
+      ? "Alvys is temporarily rate-limiting requests from our server (Cloudflare 1015) -- wait a few minutes and reload"
+      : text.slice(0, 300);
+    throw new Error(`${label} failed (${res.status}): ${short}`);
+  }
+}
+
 async function fetchAllTrips(token: string, dateRangeField: "PickupDateRange" | "DeliveryDateRange", begin: string, end: string) {
   const items: any[] = [];
   let page = 0;
   while (page < MAX_PAGES) {
-    const res = await fetch(`${ALVYS_API_BASE}/trips/search`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({
-        Page: page, PageSize: PAGE_SIZE,
-        Status: RELEVANT_STATUSES,
-        [dateRangeField]: { Start: begin, End: end },
-      }),
-    });
-    const text = await res.text();
-    if (!res.ok) throw new Error(`trips/search (${dateRangeField}) page ${page} failed (${res.status}): ${text}`);
+    const text = await searchTripsPage(token, {
+      Page: page, PageSize: PAGE_SIZE,
+      Status: RELEVANT_STATUSES,
+      [dateRangeField]: { Start: begin, End: end },
+    }, `trips/search (${dateRangeField}) page ${page}`);
     let json: any;
     try { json = JSON.parse(text); } catch { throw new Error(`trips/search page ${page} returned non-JSON: ${text.slice(0, 500)}`); }
     if (typeof json.Total !== "number" || !Array.isArray(json.Items)) {
@@ -81,6 +99,7 @@ async function fetchAllTrips(token: string, dateRangeField: "PickupDateRange" | 
     items.push(...json.Items);
     if (json.Items.length === 0 || items.length >= json.Total) break;
     page += 1;
+    await sleep(PAGE_GAP_MS);
   }
   return items;
 }
@@ -128,10 +147,9 @@ Deno.serve(async (req) => {
     // Trips active during the window from either end (picked up in-range OR
     // delivered in-range) -- same basis samsara-miles used, and matches how
     // Alvys's own Summary report reads "trips this period".
-    const [pickedUp, delivered] = await Promise.all([
-      fetchAllTrips(token, "PickupDateRange", startTime, endTime),
-      fetchAllTrips(token, "DeliveryDateRange", startTime, endTime),
-    ]);
+    // One after the other (not Promise.all) so we never have two paging loops hitting Alvys at once.
+    const pickedUp = await fetchAllTrips(token, "PickupDateRange", startTime, endTime);
+    const delivered = await fetchAllTrips(token, "DeliveryDateRange", startTime, endTime);
     const byId = new Map<string, any>();
     for (const t of [...pickedUp, ...delivered]) byId.set(t.Id, t);
 
