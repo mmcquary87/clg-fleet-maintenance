@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { UserPlus, Loader2, CheckCircle2 } from "lucide-react";
+import { UserPlus, Loader2, CheckCircle2, Trash2 } from "lucide-react";
 import { Card, Field, Input, Select, Button, Alert, Eyebrow, Toggle, Badge } from "../../ds";
 import { supabase } from "../../lib/supabaseClient";
 import { useUsersAdmin } from "../../hooks/useUsersAdmin";
@@ -545,8 +545,27 @@ function EditableName({ user, onSave }) {
 }
 
 function UsersPanel() {
-  const { users, loading, error, setFullName, setCanEditRoster, setCanVoidWorkOrders, setCanDeleteWorkOrders, setCanUseMechanicQueue } = useUsersAdmin();
+  const { users, loading, error, setFullName, setCanEditRoster, setCanVoidWorkOrders, setCanDeleteWorkOrders, setCanUseMechanicQueue, deleteUser } = useUsersAdmin();
   const [toggleError, setToggleError] = useState(null);
+  const [myId, setMyId] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+  const [deletedNote, setDeletedNote] = useState(null);
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => setMyId(data?.user?.id ?? null));
+  }, []);
+
+  const onDelete = async (u) => {
+    setToggleError(null);
+    setDeletedNote(null);
+    setDeletingId(u.id);
+    const err = await deleteUser(u.id);
+    setDeletingId(null);
+    setConfirmDeleteId(null);
+    if (err) setToggleError(err);
+    else setDeletedNote(`${u.email || u.full_name || "User"} was deleted and can no longer sign in.`);
+  };
 
   const onSaveName = async (userId, fullName) => {
     setToggleError(null);
@@ -590,7 +609,8 @@ function UsersPanel() {
       </p>
 
       {error && <Alert tone="critical" title="Couldn't load users" style={{ marginBottom: 16 }}>{error}</Alert>}
-      {toggleError && <Alert tone="critical" title="Couldn't update permission" style={{ marginBottom: 16 }}>{toggleError}</Alert>}
+      {toggleError && <Alert tone="critical" title="Couldn't complete that change" style={{ marginBottom: 16 }}>{toggleError}</Alert>}
+      {deletedNote && <Alert tone="brand" title="User deleted" style={{ marginBottom: 16 }}>{deletedNote}</Alert>}
 
       {loading ? (
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "24px 0", justifyContent: "center", color: "var(--clg-cool)" }}>
@@ -603,9 +623,9 @@ function UsersPanel() {
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--clg-size-small)" }}>
           <thead>
             <tr>
-              {["Name", "Email", "Role", "Drivers rights", "Void rights", "Delete rights", "Mechanic queue"].map((h) => (
-                <th key={h} style={{
-                  textAlign: h === "Drivers rights" || h === "Void rights" || h === "Delete rights" || h === "Mechanic queue" ? "right" : "left", padding: "8px 10px", fontFamily: "var(--clg-font-heading)",
+              {["Name", "Email", "Role", "Drivers rights", "Void rights", "Delete rights", "Mechanic queue", ""].map((h, hi) => (
+                <th key={h || `col-${hi}`} style={{
+                  textAlign: h === "" || h === "Drivers rights" || h === "Void rights" || h === "Delete rights" || h === "Mechanic queue" ? "right" : "left", padding: "8px 10px", fontFamily: "var(--clg-font-heading)",
                   fontSize: 10.5, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase",
                   color: "var(--clg-text-brand)", borderBottom: "2px solid var(--clg-border-default)",
                 }}>{h}</th>
@@ -635,6 +655,22 @@ function UsersPanel() {
                 </td>
                 <td style={{ padding: "8px 10px", textAlign: "right", borderBottom: "1px solid var(--clg-border-subtle)" }}>
                   <Toggle checked={u.can_use_mechanic_queue} onChange={(next) => onToggleMechanicQueue(u.id, next)} />
+                </td>
+                <td style={{ padding: "8px 10px", textAlign: "right", whiteSpace: "nowrap", borderBottom: "1px solid var(--clg-border-subtle)" }}>
+                  {u.id === myId || u.role === "planning_agent" ? (
+                    <span style={{ fontSize: 11.5, color: "var(--clg-text-muted)" }}>{u.id === myId ? "You" : "System"}</span>
+                  ) : confirmDeleteId === u.id ? (
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                      <span style={{ fontSize: 12, color: "var(--clg-text-body)" }}>Permanently delete?</span>
+                      <Button size="sm" variant="secondary" disabled={deletingId === u.id} onClick={() => onDelete(u)}
+                        iconLeft={deletingId === u.id ? <Loader2 size={13} className="spin" /> : <Trash2 size={13} />}>
+                        {deletingId === u.id ? "Deleting…" : "Yes, delete"}
+                      </Button>
+                      <Button size="sm" variant="quiet" disabled={deletingId === u.id} onClick={() => setConfirmDeleteId(null)}>Cancel</Button>
+                    </span>
+                  ) : (
+                    <Button size="sm" variant="quiet" onClick={() => { setDeletedNote(null); setConfirmDeleteId(u.id); }} iconLeft={<Trash2 size={13} />}>Delete</Button>
+                  )}
                 </td>
               </tr>
             ))}
