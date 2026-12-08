@@ -281,7 +281,7 @@ function GraceAndScoring({ graceDrivers }) {
       <div style={{ background: "var(--clg-surface-card)", borderRadius: "var(--clg-radius-md)", boxShadow: "var(--clg-shadow-resting)", padding: 20 }}>
         <Eyebrow>How the score works</Eyebrow>
         <div style={{ fontSize: 12.5, color: "var(--clg-text-body)", marginTop: 8, lineHeight: 1.6 }}>
-          Speed, Safety and HOS each start at 100 over a trailing 90-day window:
+          Speed, Safety and HOS each start at 100 over the selected window (default: rolling 60 days):
         </div>
         <ul style={{ fontSize: 12.5, color: "var(--clg-text-body)", lineHeight: 1.8, paddingLeft: 18, marginTop: 8 }}>
           <li><strong>Speeding</strong> decays exponentially with penalty points (moderate 0.25, heavy 0.75, severe 1.75 per interval). No scored intervals in the window means a clean 100, same as any other category.</li>
@@ -398,8 +398,8 @@ const TABS = [
 // load lines up with the span an Accountability Center infraction stays
 // active for. This only changes what the page SHOWS by default; the
 // "official" trailing-90-day driver_safety_scorecard view (fine
-// eligibility, fleet_score_snapshots) is unchanged and still reachable via
-// "View official 90-day window" below. Page-specific (DateRangeFilter's
+// eligibility, fleet_score_snapshots) is unchanged, but is no longer offered as
+// a filter here (CLG, 2026-12-08: the working window is 60 days). Page-specific (DateRangeFilter's
 // extraPresets + defaultPresetId), not a global preset -- meaningless on
 // the other pages reusing that same component.
 const ROLLING_60_PRESET = {
@@ -414,7 +414,7 @@ const ROLLING_60_PRESET = {
 };
 
 export default function DriverSafetyView() {
-  const [range, setRange] = useState(null);
+  const [range, setRange] = useState(() => ROLLING_60_PRESET.range());
   const { scorecards, ranked, graceDrivers, totals, loading, error } = useDriverSafety(range);
   const { snapshots, changeSinceFirst, loading: snapshotsLoading } = useFleetScoreHistory();
   const [tab, setTab] = useState("rankings");
@@ -469,19 +469,9 @@ export default function DriverSafetyView() {
             <Loader2 size={13} className="spin" /> Updating…
           </span>
         )}
-        {range && (
-          <button
-            onClick={() => setRange(null)}
-            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--clg-link)", fontSize: 12, fontWeight: 600 }}
-          >
-            View official 90-day window
-          </button>
-        )}
       </div>
       <div style={{ fontSize: 11.5, color: "var(--clg-text-muted)", marginTop: 6 }}>
-        {range
-          ? "Speeding/safety/HOS counts are exact for this window, but miles driven (and events-per-1k-miles) still reflect Samsara's trailing-90-day snapshot, not this specific range."
-          : "Showing the official trailing-90-day window -- same data Accountability's fine eligibility uses."}
+        Speeding/safety/HOS counts are exact for the selected window, but miles driven (and events-per-1k-miles) still reflect Samsara's trailing-90-day snapshot, not this specific range.
       </div>
 
       {error && (
