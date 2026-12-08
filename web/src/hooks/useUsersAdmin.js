@@ -89,6 +89,18 @@ export function useUsersAdmin() {
     return null;
   };
 
+  // Deactivate (blocks sign-in, keeps the account) / reactivate. Returns an error string or null.
+  const setActive = async (userId, active) => {
+    const { data, error: fnError } = await supabase.functions.invoke("set-user-active", { body: { userId, active } });
+    if (fnError || data?.error) {
+      let msg = data?.error || fnError?.message;
+      try { const body = await fnError?.context?.json?.(); if (body?.error) msg = body.error; } catch { /* keep msg */ }
+      return msg;
+    }
+    setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, is_inactive: !active } : u)));
+    return null;
+  };
+
   // Permanently removes the user's login (admin-only edge function). Returns an error string or null.
   const deleteUser = async (userId) => {
     const { data, error: fnError } = await supabase.functions.invoke("delete-user", { body: { userId } });
@@ -102,5 +114,5 @@ export function useUsersAdmin() {
     return null;
   };
 
-  return { users, loading, error, reload: load, deleteUser, setFullName, setCanEditRoster, setCanVoidWorkOrders, setCanDeleteWorkOrders, setCanUseMechanicQueue };
+  return { users, loading, error, reload: load, deleteUser, setActive, setFullName, setCanEditRoster, setCanVoidWorkOrders, setCanDeleteWorkOrders, setCanUseMechanicQueue };
 }

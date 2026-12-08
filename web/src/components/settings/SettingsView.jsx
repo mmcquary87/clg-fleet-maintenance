@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { UserPlus, Loader2, CheckCircle2, Trash2 } from "lucide-react";
+import { UserPlus, Loader2, CheckCircle2, Trash2, UserX, UserCheck } from "lucide-react";
 import { Card, Field, Input, Select, Button, Alert, Eyebrow, Toggle, Badge } from "../../ds";
 import { supabase } from "../../lib/supabaseClient";
 import { useUsersAdmin } from "../../hooks/useUsersAdmin";
@@ -545,16 +545,30 @@ function EditableName({ user, onSave }) {
 }
 
 function UsersPanel() {
-  const { users, loading, error, setFullName, setCanEditRoster, setCanVoidWorkOrders, setCanDeleteWorkOrders, setCanUseMechanicQueue, deleteUser } = useUsersAdmin();
+  const { users, loading, error, setFullName, setCanEditRoster, setCanVoidWorkOrders, setCanDeleteWorkOrders, setCanUseMechanicQueue, deleteUser, setActive } = useUsersAdmin();
   const [toggleError, setToggleError] = useState(null);
   const [myId, setMyId] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [deletedNote, setDeletedNote] = useState(null);
+  const [busyActiveId, setBusyActiveId] = useState(null);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setMyId(data?.user?.id ?? null));
   }, []);
+
+  const onSetActive = async (u, active) => {
+    setToggleError(null);
+    setDeletedNote(null);
+    setConfirmDeleteId(null);
+    setBusyActiveId(u.id);
+    const err = await setActive(u.id, active);
+    setBusyActiveId(null);
+    if (err) setToggleError(err);
+    else setDeletedNote(active
+      ? `${u.email || u.full_name || "User"} is active again and can sign in.`
+      : `${u.email || u.full_name || "User"} was deactivated and can't sign in. Reactivate them any time.`);
+  };
 
   const onDelete = async (u) => {
     setToggleError(null);
@@ -605,12 +619,13 @@ function UsersPanel() {
         Void rights controls who can void/un-void a work order (reversible, keeps history).
         Delete rights controls who can permanently delete a work order (not reversible) --
         keep this narrow. Mechanic queue controls who can access the Mechanic queue
-        regardless of role. Admins always have all four.
+        regardless of role. Admins always have all four. Deactivate blocks someone from signing in
+        but keeps their account and history (reversible); Delete removes their login permanently.
       </p>
 
       {error && <Alert tone="critical" title="Couldn't load users" style={{ marginBottom: 16 }}>{error}</Alert>}
       {toggleError && <Alert tone="critical" title="Couldn't complete that change" style={{ marginBottom: 16 }}>{toggleError}</Alert>}
-      {deletedNote && <Alert tone="brand" title="User deleted" style={{ marginBottom: 16 }}>{deletedNote}</Alert>}
+      {deletedNote && <Alert tone="brand" title="Done" style={{ marginBottom: 16 }}>{deletedNote}</Alert>}
 
       {loading ? (
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "24px 0", justifyContent: "center", color: "var(--clg-cool)" }}>
@@ -634,7 +649,7 @@ function UsersPanel() {
           </thead>
           <tbody>
             {users.map((u, i) => (
-              <tr key={u.id} style={{ background: i % 2 ? "var(--clg-surface-subtle)" : "transparent" }}>
+              <tr key={u.id} style={{ background: i % 2 ? "var(--clg-surface-subtle)" : "transparent", opacity: u.is_inactive ? 0.6 : 1 }}>
                 <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--clg-border-subtle)", minWidth: 160 }}>
                   <EditableName user={u} onSave={onSaveName} />
                 </td>
@@ -643,6 +658,7 @@ function UsersPanel() {
                 </td>
                 <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--clg-border-subtle)" }}>
                   <Badge tone={u.role === "admin" ? "brand" : "neutral"}>{ROLE_LABEL[u.role] || u.role}</Badge>
+                  {u.is_inactive && <span style={{ marginLeft: 6 }}><Badge tone="neutral">Inactive</Badge></span>}
                 </td>
                 <td style={{ padding: "8px 10px", textAlign: "right", borderBottom: "1px solid var(--clg-border-subtle)" }}>
                   <Toggle checked={u.can_edit_roster} onChange={(next) => onToggle(u.id, next)} />
@@ -661,7 +677,7 @@ function UsersPanel() {
                     <span style={{ fontSize: 11.5, color: "var(--clg-text-muted)" }}>{u.id === myId ? "You" : "System"}</span>
                   ) : confirmDeleteId === u.id ? (
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                      <span style={{ fontSize: 12, color: "var(--clg-text-body)" }}>Permanently delete?</span>
+                      <span style={{ fontSize: 12, color: "var(--clg-text-body)" }}>Permanently delete? This can't be undone.</span>
                       <Button size="sm" variant="secondary" disabled={deletingId === u.id} onClick={() => onDelete(u)}
                         iconLeft={deletingId === u.id ? <Loader2 size={13} className="spin" /> : <Trash2 size={13} />}>
                         {deletingId === u.id ? "Deleting…" : "Yes, delete"}
@@ -669,7 +685,13 @@ function UsersPanel() {
                       <Button size="sm" variant="quiet" disabled={deletingId === u.id} onClick={() => setConfirmDeleteId(null)}>Cancel</Button>
                     </span>
                   ) : (
-                    <Button size="sm" variant="quiet" onClick={() => { setDeletedNote(null); setConfirmDeleteId(u.id); }} iconLeft={<Trash2 size={13} />}>Delete</Button>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                      <Button size="sm" variant="quiet" disabled={busyActiveId === u.id} onClick={() => onSetActive(u, !!u.is_inactive)}
+                        iconLeft={busyActiveId === u.id ? <Loader2 size={13} className="spin" /> : u.is_inactive ? <UserCheck size={13} /> : <UserX size={13} />}>
+                        {u.is_inactive ? "Reactivate" : "Deactivate"}
+                      </Button>
+                      <Button size="sm" variant="quiet" onClick={() => { setDeletedNote(null); setConfirmDeleteId(u.id); }} iconLeft={<Trash2 size={13} />}>Delete</Button>
+                    </span>
                   )}
                 </td>
               </tr>
@@ -809,7 +831,9 @@ export default function SettingsView() {
         <IntacctExportSettingsPanel />
       </div>
 
-      <div style={{ marginTop: 32 }}>
+      {/* The Users table has 8 columns; break it out of the 800px settings column so the
+          Deactivate/Delete buttons aren't hidden off to the right. */}
+      <div style={{ marginTop: 32, position: "relative", left: "50%", transform: "translateX(-50%)", width: "max(100%, min(1180px, calc(100vw - 310px)))" }}>
         <UsersPanel />
       </div>
     </div>
