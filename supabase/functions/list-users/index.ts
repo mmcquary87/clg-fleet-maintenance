@@ -52,9 +52,11 @@ Deno.serve(async (req) => {
     const { data: authList, error: authErr } = await adminClient.auth.admin.listUsers({ perPage: 1000 });
     if (authErr) throw authErr;
     const emailById = new Map(authList.users.map((u) => [u.id, u.email]));
+    const now = Date.now();
+    const inactiveById = new Map(authList.users.map((u) => [u.id, !!u.banned_until && new Date(u.banned_until).getTime() > now]));
 
     const users = (profiles ?? [])
-      .map((p) => ({ ...p, email: emailById.get(p.id) ?? null }))
+      .map((p) => ({ ...p, email: emailById.get(p.id) ?? null, is_inactive: inactiveById.get(p.id) ?? false }))
       .sort((a, b) => (a.full_name || a.email || "").localeCompare(b.full_name || b.email || ""));
 
     return new Response(JSON.stringify({ users }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
