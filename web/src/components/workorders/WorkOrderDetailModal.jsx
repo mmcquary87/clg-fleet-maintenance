@@ -7,6 +7,7 @@ import { updateUnitMaintenanceFields } from "../../hooks/useUnits";
 import { useAuth } from "../../hooks/useAuth";
 import { useProfile } from "../../hooks/useProfile";
 import { supabase } from "../../lib/supabaseClient";
+import { getCurrentUserName } from "../../lib/currentUserName";
 import { logWorkOrderActivity } from "../../lib/workOrderActivityLog";
 import { useWorkOrderActivityLog } from "../../hooks/useWorkOrderActivityLog";
 import { buildMailto } from "../../lib/mailto";
@@ -312,7 +313,7 @@ export default function WorkOrderDetailModal({ workOrderId, onClose, onChanged, 
       const { data: { user } } = await supabase.auth.getUser();
       const { error: updateErr } = await supabase.from("work_orders").update({
         approval_status: "approved",
-        approved_by: user?.email,
+        approved_by: await getCurrentUserName(),
         approved_at: new Date().toISOString(),
       }).eq("id", order.id);
       if (updateErr) throw updateErr;

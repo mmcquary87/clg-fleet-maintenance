@@ -4,6 +4,7 @@ import { Badge, StatusPill, Select, Alert, Button, Input } from "../../ds";
 import { useLeadDetail } from "../../hooks/useLeadDetail";
 import { useAuth } from "../../hooks/useAuth";
 import { supabase } from "../../lib/supabaseClient";
+import { getCurrentUserName } from "../../lib/currentUserName";
 import ConvertLeadForm from "./ConvertLeadForm";
 import OutreachDraftPanel from "./OutreachDraftPanel";
 import LogInteractionForm from "./LogInteractionForm";
@@ -296,7 +297,7 @@ export default function LeadDetailModal({ leadId, onClose, onLeadChanged }) {
     const { error: resolveErr } = await supabase.from("lead_vetting_flags").update({
       state,
       resolved_at: new Date().toISOString(),
-      resolved_by: session?.user?.email || "unknown",
+      resolved_by: await getCurrentUserName(),
       resolution_note: note,
     }).eq("id", flag.id);
     if (resolveErr) {

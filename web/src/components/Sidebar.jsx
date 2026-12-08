@@ -92,8 +92,12 @@ const COLLAPSE_STORAGE_KEY = "clg-os-sidebar-collapsed";
 const EXPANDED_WIDTH = 230;
 const COLLAPSED_WIDTH = 64;
 
-function initialsFor(email) {
-  return (email || "").split("@")[0].slice(0, 2).toUpperCase();
+function initialsFor(text, isName) {
+  if (isName) {
+    const parts = (text || "").trim().split(/\s+/).filter(Boolean);
+    return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+  }
+  return (text || "").split("@")[0].slice(0, 2).toUpperCase();
 }
 
 function iconButtonStyle() {
@@ -103,7 +107,7 @@ function iconButtonStyle() {
   };
 }
 
-export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin, isMechanic, isRecruiter, isDriver, email }) {
+export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin, isMechanic, isRecruiter, isDriver, email, displayName }) {
   const [collapsedPreference, setCollapsedPreference] = useState(() => {
     try { return localStorage.getItem(COLLAPSE_STORAGE_KEY) === "1"; } catch { return false; }
   });
@@ -235,14 +239,14 @@ export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin,
             display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
             fontFamily: "var(--clg-font-heading)", fontWeight: 700, fontSize: 11, color: "var(--clg-navy)",
           }}
-          title={collapsed ? email : undefined}
+          title={collapsed ? (displayName || email) : undefined}
           >
-            {initialsFor(email)}
+            {initialsFor(displayName || email, !!displayName)}
           </div>
           {!collapsed && (
             <div style={{ flex: 1, overflow: "hidden" }}>
               <div style={{ fontSize: 11.5, color: "var(--clg-moon)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {email}
+                {displayName || email}
               </div>
             </div>
           )}
