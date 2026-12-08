@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { UserPlus, Loader2, CheckCircle2, Trash2, UserX, UserCheck } from "lucide-react";
 import { Card, Field, Input, Select, Button, Alert, Eyebrow, Toggle, Badge } from "../../ds";
 import { supabase } from "../../lib/supabaseClient";
@@ -544,6 +544,24 @@ function EditableName({ user, onSave }) {
   );
 }
 
+// Small icon-only action button (keeps the Users table narrow); the label is the tooltip + accessible name.
+function IconAction({ label, tone, disabled, onClick, children }) {
+  return (
+    <button
+      type="button" title={label} aria-label={label} disabled={disabled} onClick={onClick}
+      style={{
+        background: "none", border: "1px solid transparent", borderRadius: "var(--clg-radius-sm)", padding: 6,
+        display: "inline-flex", cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.5 : 1,
+        color: tone === "critical" ? "var(--clg-scarlet)" : "var(--clg-royal)",
+      }}
+      onMouseEnter={(e) => { e.currentTarget.style.background = "var(--clg-surface-subtle)"; e.currentTarget.style.borderColor = "var(--clg-border-default)"; }}
+      onMouseLeave={(e) => { e.currentTarget.style.background = "none"; e.currentTarget.style.borderColor = "transparent"; }}
+    >
+      {children}
+    </button>
+  );
+}
+
 function UsersPanel() {
   const { users, loading, error, setFullName, setCanEditRoster, setCanVoidWorkOrders, setCanDeleteWorkOrders, setCanUseMechanicQueue, deleteUser, setActive } = useUsersAdmin();
   const [toggleError, setToggleError] = useState(null);
@@ -638,64 +656,92 @@ function UsersPanel() {
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--clg-size-small)" }}>
           <thead>
             <tr>
-              {["Name", "Email", "Role", "Drivers rights", "Void rights", "Delete rights", "Mechanic queue", ""].map((h, hi) => (
-                <th key={h || `col-${hi}`} style={{
-                  textAlign: h === "" || h === "Drivers rights" || h === "Void rights" || h === "Delete rights" || h === "Mechanic queue" ? "right" : "left", padding: "8px 10px", fontFamily: "var(--clg-font-heading)",
-                  fontSize: 10.5, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase",
-                  color: "var(--clg-text-brand)", borderBottom: "2px solid var(--clg-border-default)",
+              {[
+                ["Name", "left", null],
+                ["Email", "left", null],
+                ["Role", "left", null],
+                ["Drivers", "center", "Drivers rights: add, edit or remove records on the Drivers page"],
+                ["Void", "center", "Void rights: void / un-void a work order"],
+                ["Delete", "center", "Delete rights: permanently delete a work order"],
+                ["Mech. queue", "center", "Access to the Mechanic queue regardless of role"],
+                ["", "right", null],
+              ].map(([h, align, tip], hi) => (
+                <th key={h || `col-${hi}`} title={tip || undefined} style={{
+                  textAlign: align, padding: "8px 6px", fontFamily: "var(--clg-font-heading)",
+                  fontSize: 10, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", whiteSpace: "nowrap",
+                  color: "var(--clg-text-brand)", borderBottom: "2px solid var(--clg-border-default)", cursor: tip ? "help" : "default",
                 }}>{h}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {users.map((u, i) => (
-              <tr key={u.id} style={{ background: i % 2 ? "var(--clg-surface-subtle)" : "transparent", opacity: u.is_inactive ? 0.6 : 1 }}>
-                <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--clg-border-subtle)", minWidth: 160 }}>
-                  <EditableName user={u} onSave={onSaveName} />
-                </td>
-                <td style={{ padding: "8px 10px", color: "var(--clg-text-muted)", borderBottom: "1px solid var(--clg-border-subtle)" }}>
-                  {u.email || "—"}
-                </td>
-                <td style={{ padding: "8px 10px", borderBottom: "1px solid var(--clg-border-subtle)" }}>
-                  <Badge tone={u.role === "admin" ? "brand" : "neutral"}>{ROLE_LABEL[u.role] || u.role}</Badge>
-                  {u.is_inactive && <span style={{ marginLeft: 6 }}><Badge tone="neutral">Inactive</Badge></span>}
-                </td>
-                <td style={{ padding: "8px 10px", textAlign: "right", borderBottom: "1px solid var(--clg-border-subtle)" }}>
-                  <Toggle checked={u.can_edit_roster} onChange={(next) => onToggle(u.id, next)} />
-                </td>
-                <td style={{ padding: "8px 10px", textAlign: "right", borderBottom: "1px solid var(--clg-border-subtle)" }}>
-                  <Toggle checked={u.can_void_work_orders} onChange={(next) => onToggleVoid(u.id, next)} />
-                </td>
-                <td style={{ padding: "8px 10px", textAlign: "right", borderBottom: "1px solid var(--clg-border-subtle)" }}>
-                  <Toggle checked={u.can_delete_work_orders} onChange={(next) => onToggleDelete(u.id, next)} />
-                </td>
-                <td style={{ padding: "8px 10px", textAlign: "right", borderBottom: "1px solid var(--clg-border-subtle)" }}>
-                  <Toggle checked={u.can_use_mechanic_queue} onChange={(next) => onToggleMechanicQueue(u.id, next)} />
-                </td>
-                <td style={{ padding: "8px 10px", textAlign: "right", whiteSpace: "nowrap", borderBottom: "1px solid var(--clg-border-subtle)" }}>
-                  {u.id === myId || u.role === "planning_agent" ? (
-                    <span style={{ fontSize: 11.5, color: "var(--clg-text-muted)" }}>{u.id === myId ? "You" : "System"}</span>
-                  ) : confirmDeleteId === u.id ? (
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                      <span style={{ fontSize: 12, color: "var(--clg-text-body)" }}>Permanently delete? This can't be undone.</span>
-                      <Button size="sm" variant="secondary" disabled={deletingId === u.id} onClick={() => onDelete(u)}
-                        iconLeft={deletingId === u.id ? <Loader2 size={13} className="spin" /> : <Trash2 size={13} />}>
-                        {deletingId === u.id ? "Deleting…" : "Yes, delete"}
-                      </Button>
-                      <Button size="sm" variant="quiet" disabled={deletingId === u.id} onClick={() => setConfirmDeleteId(null)}>Cancel</Button>
-                    </span>
-                  ) : (
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                      <Button size="sm" variant="quiet" disabled={busyActiveId === u.id} onClick={() => onSetActive(u, !!u.is_inactive)}
-                        iconLeft={busyActiveId === u.id ? <Loader2 size={13} className="spin" /> : u.is_inactive ? <UserCheck size={13} /> : <UserX size={13} />}>
-                        {u.is_inactive ? "Reactivate" : "Deactivate"}
-                      </Button>
-                      <Button size="sm" variant="quiet" onClick={() => { setDeletedNote(null); setConfirmDeleteId(u.id); }} iconLeft={<Trash2 size={13} />}>Delete</Button>
-                    </span>
+            {users.map((u, i) => {
+              const rowBg = i % 2 ? "var(--clg-surface-subtle)" : "transparent";
+              const cellBase = { padding: "6px", borderBottom: "1px solid var(--clg-border-subtle)" };
+              const confirming = confirmDeleteId === u.id;
+              return (
+                <Fragment key={u.id}>
+                  <tr style={{ background: rowBg }}>
+                    <td style={{ ...cellBase, minWidth: 130, opacity: u.is_inactive ? 0.6 : 1 }}>
+                      <EditableName user={u} onSave={onSaveName} />
+                    </td>
+                    <td style={{ ...cellBase, color: "var(--clg-text-muted)", fontSize: 12, wordBreak: "break-word", maxWidth: 210, opacity: u.is_inactive ? 0.6 : 1 }}>
+                      {u.email || "—"}
+                    </td>
+                    <td style={{ ...cellBase, opacity: u.is_inactive ? 0.6 : 1 }}>
+                      <Badge tone={u.role === "admin" ? "brand" : "neutral"}>{ROLE_LABEL[u.role] || u.role}</Badge>
+                      {u.is_inactive && <span style={{ marginLeft: 6 }}><Badge tone="neutral">Inactive</Badge></span>}
+                    </td>
+                    <td style={{ ...cellBase, textAlign: "center" }}>
+                      <Toggle checked={u.can_edit_roster} onChange={(next) => onToggle(u.id, next)} />
+                    </td>
+                    <td style={{ ...cellBase, textAlign: "center" }}>
+                      <Toggle checked={u.can_void_work_orders} onChange={(next) => onToggleVoid(u.id, next)} />
+                    </td>
+                    <td style={{ ...cellBase, textAlign: "center" }}>
+                      <Toggle checked={u.can_delete_work_orders} onChange={(next) => onToggleDelete(u.id, next)} />
+                    </td>
+                    <td style={{ ...cellBase, textAlign: "center" }}>
+                      <Toggle checked={u.can_use_mechanic_queue} onChange={(next) => onToggleMechanicQueue(u.id, next)} />
+                    </td>
+                    <td style={{ ...cellBase, textAlign: "right", whiteSpace: "nowrap" }}>
+                      {u.id === myId || u.role === "planning_agent" ? (
+                        <span style={{ fontSize: 11.5, color: "var(--clg-text-muted)" }}>{u.id === myId ? "You" : "System"}</span>
+                      ) : (
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
+                          <IconAction
+                            label={u.is_inactive ? "Reactivate (allow sign-in again)" : "Deactivate (block sign-in, keep account)"}
+                            disabled={busyActiveId === u.id}
+                            onClick={() => onSetActive(u, !!u.is_inactive)}
+                          >
+                            {busyActiveId === u.id ? <Loader2 size={15} className="spin" /> : u.is_inactive ? <UserCheck size={15} /> : <UserX size={15} />}
+                          </IconAction>
+                          <IconAction label="Delete user permanently" tone="critical" onClick={() => { setDeletedNote(null); setConfirmDeleteId(confirming ? null : u.id); }}>
+                            <Trash2 size={15} />
+                          </IconAction>
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                  {confirming && (
+                    <tr style={{ background: "var(--clg-surface-subtle)" }}>
+                      <td colSpan={8} style={{ padding: "8px 10px", borderBottom: "1px solid var(--clg-border-subtle)" }}>
+                        <span style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 10, flexWrap: "wrap" }}>
+                          <span style={{ fontSize: 12.5, color: "var(--clg-text-body)" }}>
+                            Permanently delete <strong>{u.email || u.full_name}</strong>? This can't be undone. (Use Deactivate to keep their account.)
+                          </span>
+                          <Button size="sm" variant="secondary" disabled={deletingId === u.id} onClick={() => onDelete(u)}
+                            iconLeft={deletingId === u.id ? <Loader2 size={13} className="spin" /> : <Trash2 size={13} />}>
+                            {deletingId === u.id ? "Deleting…" : "Yes, delete"}
+                          </Button>
+                          <Button size="sm" variant="quiet" disabled={deletingId === u.id} onClick={() => setConfirmDeleteId(null)}>Cancel</Button>
+                        </span>
+                      </td>
+                    </tr>
                   )}
-                </td>
-              </tr>
-            ))}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
         </div>
