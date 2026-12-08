@@ -3,6 +3,7 @@ import { ChevronDown, Loader2 } from "lucide-react";
 import { StatusPill, Select, Button } from "../../ds";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { useAuth } from "../../hooks/useAuth";
+import { getCurrentUserName } from "../../lib/currentUserName";
 import { useTripNotes } from "../../hooks/useTripNotes";
 
 const NOTE_STATUS_OPTIONS = ["Checked OK", "Needs Follow-up", "Resolved"];
@@ -88,7 +89,7 @@ function DispatcherNotes({ alvysTripId, loadNumber, notes, onAddNote }) {
     try {
       await onAddNote({
         alvysTripId, loadNumber, status: status || null, note: note.trim() || null,
-        createdBy: session?.user?.email ?? "Unknown",
+        createdBy: await getCurrentUserName(),
       });
       setStatus("");
       setNote("");

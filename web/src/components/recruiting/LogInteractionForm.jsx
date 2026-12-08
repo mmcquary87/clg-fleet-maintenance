@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 import { Field, Input, Select, Button, Alert } from "../../ds";
 import { useAuth } from "../../hooks/useAuth";
 import { supabase } from "../../lib/supabaseClient";
+import { getCurrentUserName } from "../../lib/currentUserName";
 
 // Free-form activity logging for a lead or an onboarding case (pass exactly
 // one of leadId/caseId) -- a call, a text exchange, an in-person
@@ -48,7 +49,7 @@ export default function LogInteractionForm({ leadId, caseId, onCancel, onLogged 
       case_id: caseId ?? null,
       channel,
       direction,
-      author: session?.user?.email || "unknown",
+      author: await getCurrentUserName(),
       summary: summary.trim(),
       next_step: nextStep.trim() || null,
       next_step_due: nextStepDue || null,

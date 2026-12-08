@@ -4,6 +4,7 @@ import { Button, Alert } from "../../ds";
 import { useAuth } from "../../hooks/useAuth";
 import { useProfile } from "../../hooks/useProfile";
 import { supabase } from "../../lib/supabaseClient";
+import { getCurrentUserName } from "../../lib/currentUserName";
 import { draftEmail, draftSms } from "../../lib/outreachTemplates";
 
 function buildDraft(channel, lead, recruiterName) {
@@ -56,7 +57,7 @@ export default function OutreachDraftPanel({ lead, onLogged }) {
       lead_id: lead.id,
       channel,
       direction: "outbound",
-      author: session?.user?.email || "unknown",
+      author: await getCurrentUserName(),
       summary: "Outreach sent (" + channel + ")",
       body: text,
     });

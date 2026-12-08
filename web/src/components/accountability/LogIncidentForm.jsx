@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { X, Loader2 } from "lucide-react";
 import { Card, Field, Input, Select, Button, Alert } from "../../ds";
 import { supabase } from "../../lib/supabaseClient";
+import { useProfile } from "../../hooks/useProfile";
 import DriverPicker from "../roster/DriverPicker";
 import { useAccountabilityInfractions } from "../../hooks/useAccountabilityInfractions";
 import { COACHING_STAGES, APPEAL_STATUSES, TRAINING_PLATFORMS } from "../../lib/accountabilityEnums";
@@ -31,7 +32,11 @@ export default function LogIncidentForm({ session, onCancel, onSaved }) {
   const [manualStages, setManualStages] = useState({}); // family -> stage Safety picked by hand
   const [notes, setNotes] = useState("");
   const [driverResponse, setDriverResponse] = useState("");
-  const [issuedBy, setIssuedBy] = useState(session?.user?.email ?? "");
+  const { profile } = useProfile(session?.user?.id);
+  // Default to the user's display name (Settings -> Users); email only if no name is set.
+  const [issuedByEdited, setIssuedByEdited] = useState(null);
+  const issuedBy = issuedByEdited ?? (profile?.full_name?.trim() || session?.user?.email || "");
+  const setIssuedBy = setIssuedByEdited;
   const [followUpDate, setFollowUpDate] = useState("");
   const [trainingAssigned, setTrainingAssigned] = useState(false);
   const [trainingDueDate, setTrainingDueDate] = useState("");

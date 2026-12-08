@@ -159,7 +159,7 @@ export default function Dashboard({ session }) {
 
   return (
     <div className="app" style={{ display: "flex", minHeight: "100vh", background: "var(--clg-surface-subtle)" }}>
-      <Sidebar tab={effectiveTab} onNavigate={setTab} canUseMechanicQueue={canUseMechanicQueue} isAdmin={isAdmin} isMechanic={isMechanic} isRecruiter={isRecruiter} isDriver={isDriver} email={session.user.email} />
+      <Sidebar tab={effectiveTab} onNavigate={setTab} canUseMechanicQueue={canUseMechanicQueue} isAdmin={isAdmin} isMechanic={isMechanic} isRecruiter={isRecruiter} isDriver={isDriver} email={session.user.email} displayName={profile?.full_name?.trim() || null} />
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
         <div style={{

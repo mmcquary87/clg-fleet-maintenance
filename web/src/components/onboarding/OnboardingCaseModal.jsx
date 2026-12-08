@@ -3,6 +3,7 @@ import { X, Loader2, Check, ShieldOff, Play, Phone } from "lucide-react";
 import { Badge, StatusPill, Alert, Button, Input } from "../../ds";
 import { useOnboardingCaseDetail } from "../../hooks/useOnboardingCaseDetail";
 import { useAuth } from "../../hooks/useAuth";
+import { useProfile } from "../../hooks/useProfile";
 import { supabase } from "../../lib/supabaseClient";
 import TasksPanel from "../recruiting/TasksPanel";
 import LogInteractionForm from "../recruiting/LogInteractionForm";
@@ -114,7 +115,9 @@ function StepRow({ step, email, onChanged }) {
 export default function OnboardingCaseModal({ caseId, onClose, onCaseChanged }) {
   const { caseRow, template, steps, account, contact, conversations, loading, error, reload } = useOnboardingCaseDetail(caseId);
   const { session } = useAuth();
-  const email = session?.user?.email || "unknown";
+  const { profile } = useProfile(session?.user?.id);
+  // "email" is the actor recorded on steps/clearing; prefer the display name set in Settings -> Users.
+  const email = profile?.full_name?.trim() || session?.user?.email || "unknown";
   const [actionError, setActionError] = useState(null);
   const [reasonInput, setReasonInput] = useState("");
   const [showReasonFor, setShowReasonFor] = useState(null); // "withdrawn" | "rejected" | null

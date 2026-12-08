@@ -1,5 +1,6 @@
 import { Button, Card } from "../../ds";
 import { supabase } from "../../lib/supabaseClient";
+import { getCurrentUserName } from "../../lib/currentUserName";
 
 const ACTION_BY_LANE = {
   waiting_on_you: { label: "Authorize", variant: "primary" },
@@ -39,7 +40,7 @@ export default function UnitCard({ card, lead, onChanged }) {
   const authorize = async () => {
     await supabase.from("work_orders").update({
       approval_status: "approved",
-      approved_by: (await supabase.auth.getUser()).data.user?.email,
+      approved_by: await getCurrentUserName(),
       approved_at: new Date().toISOString(),
     }).eq("id", wo.id);
     onChanged?.();
