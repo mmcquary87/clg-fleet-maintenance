@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { ArrowLeft, Loader2, MapPin } from "lucide-react";
-import { Badge, Alert, Input, Button } from "../../ds";
+import { ArrowLeft, Loader2, MapPin, Pencil, Lock } from "lucide-react";
+import { Badge, Alert, Input, Button, Field } from "../../ds";
 import { useUnitDetail } from "../../hooks/useUnitDetail";
 import { cityStateFromAddress } from "../../lib/formatLocation";
 import UnitInfoCard from "../intake/UnitInfoCard";
@@ -27,6 +27,95 @@ const TABS = [
 
 function fmtDate(d) {
   return d ? new Date(d + "T00:00:00").toLocaleDateString() : "Not on file";
+}
+
+// Year / make / model / VIN. Alvys is the normal source and rewrites these every 6 hours, so an edit
+// here "locks" them against the sync (set_unit_identity); "Use Alvys values again" unlocks.
+function IdentityCard({ unit, setIdentity, decodeVin }) {
+  const [editing, setEditing] = useState(false);
+  const [f, setF] = useState({ year: "", make: "", model: "", vin: "" });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [err, setErr] = useState(null);
+
+  const start = () => {
+    setF({ year: unit.year ?? "", make: unit.make ?? "", model: unit.model ?? "", vin: unit.vin ?? "" });
+    setMsg(null); setErr(null); setEditing(true);
+  };
+  const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
+
+  const fromVin = async () => {
+    setBusy(true); setErr(null); setMsg(null);
+    const { result, error } = await decodeVin(f.vin);
+    setBusy(false);
+    if (error) { setErr(error); return; }
+    setF((p) => ({ ...p, year: result.year ?? p.year, make: result.make ?? p.make, model: result.model ?? p.model }));
+    setMsg(result.errorCode && result.errorCode !== "0" ? `Partial decode: ${result.errorText}` : "Filled from the VIN — review, then save.");
+  };
+
+  const save = async (lock = true) => {
+    setBusy(true); setErr(null);
+    const e = await setIdentity({ ...f, lock });
+    setBusy(false);
+    if (e) setErr(e.message); else setEditing(false);
+  };
+
+  const unlock = async () => {
+    setBusy(true); setErr(null);
+    const e = await setIdentity({ year: unit.year, make: unit.make, model: unit.model, vin: unit.vin, lock: false });
+    setBusy(false);
+    if (e) setErr(e.message);
+  };
+
+  const missing = !unit.year || !unit.make || !unit.model || !unit.vin;
+  const box = { border: "1px solid var(--clg-border-subtle)", borderRadius: "var(--clg-radius-sm)", padding: "12px 14px", marginBottom: 16, background: "#fff" };
+
+  if (!editing) {
+    return (
+      <div style={box}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-brand)" }}>Unit details</span>
+          {unit.identity_locked && <Badge tone="neutral"><Lock size={10} style={{ marginRight: 4 }} />Set by hand — Alvys won't overwrite</Badge>}
+          {missing && <Badge tone="accent">Missing details</Badge>}
+          <span style={{ flex: 1 }} />
+          {unit.identity_locked && <Button size="sm" variant="quiet" onClick={unlock} disabled={busy}>Use Alvys values again</Button>}
+          <Button size="sm" variant="quiet" onClick={start} iconLeft={<Pencil size={13} />}>Edit details</Button>
+        </div>
+        <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginTop: 8, fontSize: 13, color: "var(--clg-text-body)" }}>
+          {[["Year", unit.year], ["Make", unit.make], ["Model", unit.model], ["VIN", unit.vin]].map(([k, v]) => (
+            <div key={k}><div style={{ fontSize: 10.5, color: "var(--clg-text-muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>{k}</div>{v || <span style={{ color: "var(--clg-scarlet)" }}>Not on file</span>}</div>
+          ))}
+        </div>
+        {err && <div style={{ color: "var(--clg-scarlet)", fontSize: 12, marginTop: 8 }}>{err}</div>}
+      </div>
+    );
+  }
+
+  return (
+    <div style={box}>
+      <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-brand)", marginBottom: 10 }}>Edit unit details</div>
+      <div style={{ display: "grid", gridTemplateColumns: "100px 1fr 1fr", gap: 12, marginBottom: 12 }}>
+        <Field label="Year"><Input type="number" value={f.year} onChange={set("year")} /></Field>
+        <Field label="Make"><Input value={f.make} onChange={set("make")} /></Field>
+        <Field label="Model"><Input value={f.model} onChange={set("model")} /></Field>
+      </div>
+      <div style={{ display: "flex", gap: 10, alignItems: "flex-end", marginBottom: 12 }}>
+        <Field label="VIN" style={{ flex: 1 }}><Input value={f.vin} onChange={set("vin")} placeholder="17-character VIN" /></Field>
+        <Button size="sm" variant="outline" onClick={fromVin} disabled={busy || f.vin.trim().length !== 17}>
+          {busy ? <Loader2 size={13} className="spin" /> : "Fill year / make / model from VIN"}
+        </Button>
+      </div>
+      {msg && <div style={{ fontSize: 12, color: "var(--clg-text-muted)", marginBottom: 8 }}>{msg}</div>}
+      {err && <div style={{ color: "var(--clg-scarlet)", fontSize: 12, marginBottom: 8 }}>{err}</div>}
+      <div style={{ fontSize: 11.5, color: "var(--clg-text-muted)", marginBottom: 10 }}>
+        Saving keeps these values even when Alvys syncs (every 6 hours). Use "Use Alvys values again" to hand control back.
+      </div>
+      <div style={{ display: "flex", gap: 8 }}>
+        <Button size="sm" onClick={() => save(true)} disabled={busy}>Save</Button>
+        <Button size="sm" variant="quiet" onClick={() => setEditing(false)} disabled={busy}>Cancel</Button>
+      </div>
+    </div>
+  );
 }
 
 // A standing, editable issue status per unit -- distinct from
@@ -108,7 +197,7 @@ function IssueCard({ unit, onSave, saving }) {
 // including driver check-in/check-out. Shares its section content with
 // UnitDrawer via unitDetailShared.jsx rather than duplicating it.
 export default function UnitDetailPage({ unitId, onBack, canViewAssetLifecycle }) {
-  const { unit, orders, openDefects, recentFaults, trip, hos, maintenanceDue, loading, error, updateSchedule } = useUnitDetail(unitId);
+  const { unit, orders, openDefects, recentFaults, trip, hos, maintenanceDue, loading, error, updateSchedule, setIdentity, decodeVin } = useUnitDetail(unitId);
   const [tab, setTab] = useState("overview");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
@@ -195,6 +284,7 @@ export default function UnitDetailPage({ unitId, onBack, canViewAssetLifecycle }
           <div style={{ marginBottom: 20 }}>
             <UnitInfoCard unit={unit} />
           </div>
+          <IdentityCard unit={unit} setIdentity={setIdentity} decodeVin={decodeVin} />
           <IssueCard unit={unit} onSave={handleSave} saving={saving} />
           {saveError && <Alert tone="critical" title="Couldn't save" style={{ marginBottom: 12 }}>{saveError}</Alert>}
           <Section title="Current load & HOS">
