@@ -199,7 +199,7 @@ export default function CompanyView({ records, range, onGoToWorkOrders, onGoToUn
               </div>
               <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: "rgba(255,255,255,0.75)", marginTop: 4 }}>Cost / Mile</div>
               <div style={{ fontSize: 11.5, color: "rgba(255,255,255,0.6)", marginTop: 6 }}>
-                {milesError ? milesError : miles ? `${miles.toLocaleString()} mi driven (fleet-wide)` : "Pick a date range to compute"}
+                {milesLoading ? "Calculating miles from Alvys… (a long range can take ~15 seconds)" : milesError ? milesError : miles ? `${miles.toLocaleString()} mi driven (fleet-wide)` : "Pick a date range to compute"}
               </div>
             </div>
           </div>
