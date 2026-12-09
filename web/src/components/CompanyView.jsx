@@ -49,7 +49,7 @@ export default function CompanyView({ records, range, onGoToWorkOrders, onGoToUn
   const grandTotal = records.reduce((s, r) => s + r.cost, 0);
   const byCategory = useMemo(() => groupSumByPartCategory(records), [records]);
   const byVendor = useMemo(() => groupVendorStats(records), [records]);
-  const { miles, loading: milesLoading, error: milesError } = useMilesDriven(range);
+  const { miles, revenue, loadedMiles, loading: milesLoading, error: milesError } = useMilesDriven(range);
   const { units } = useUnits();
 
   // Uncategorized spend -- "General Repair" is a real, already-tracked
@@ -200,6 +200,16 @@ export default function CompanyView({ records, range, onGoToWorkOrders, onGoToUn
               <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: "rgba(255,255,255,0.75)", marginTop: 4 }}>Cost / Mile</div>
               <div style={{ fontSize: 11.5, color: "rgba(255,255,255,0.6)", marginTop: 6 }}>
                 {milesLoading ? "Calculating miles from Alvys… (a long range can take ~15 seconds)" : milesError ? milesError : miles ? `${miles.toLocaleString()} mi driven (fleet-wide)` : "Pick a date range to compute"}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontFamily: "var(--clg-font-heading)", fontWeight: 700, fontSize: 28, color: "#fff", fontVariantNumeric: "tabular-nums" }}>
+                {milesLoading ? "…" : milesError || !miles || !revenue ? "—" : `$${(revenue / miles).toFixed(2)}`}
+              </div>
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: "rgba(255,255,255,0.75)", marginTop: 4 }}>Revenue / Mile</div>
+              <div style={{ fontSize: 11.5, color: "rgba(255,255,255,0.6)", marginTop: 6 }}>
+                {milesLoading ? "Calculating…" : milesError || !miles || !revenue ? "Pick a date range to compute"
+                  : `per total mile${loadedMiles ? ` · $${(revenue / loadedMiles).toFixed(2)} per loaded mile` : ""} · ${fmtMoney(revenue)} revenue`}
               </div>
             </div>
           </div>

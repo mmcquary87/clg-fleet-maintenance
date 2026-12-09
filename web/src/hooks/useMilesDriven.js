@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 
 const EMPTY_RESULT = {
-  miles: null, perUnit: [],
+  miles: null, revenue: null, loadedMiles: null, perUnit: [],
   matchedButNoDataCount: 0, matchedButNoDataSample: [],
   activeTrucks: 0, unmatchedTruckCount: 0, unmatchedTruckSample: [],
 };
@@ -50,6 +50,8 @@ export function useMilesDriven(range) {
       } else {
         setResult({
           miles: data.totalMiles,
+          revenue: data.totalRevenue ?? null,
+          loadedMiles: data.loadedMiles ?? null,
           perUnit: data.perUnit ?? [],
           matchedButNoDataCount: data.matchedButNoDataCount ?? 0,
           matchedButNoDataSample: data.matchedButNoDataSample ?? [],
