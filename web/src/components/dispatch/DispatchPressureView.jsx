@@ -32,6 +32,7 @@ export default function DispatchPressureView() {
     { key: "heatCell", label: "Heat", align: "right" },
     { key: "lbtCell", label: "Oldest LBT (ET)" },
     { key: "riskCell", label: "Scorecard" },
+    { key: "replanCell", label: "Could re-plan" },
     { key: "loadsCell", label: "Loads" },
   ];
 
@@ -44,6 +45,13 @@ export default function DispatchPressureView() {
     heatCell: r.heat,
     lbtCell: fmtET(r.oldest_lbt),
     riskCell: r.scorecard_risk ? <StatusPill tone="red">At risk</StatusPill> : <span style={{ color: "var(--clg-text-muted)" }}>—</span>,
+    replanCell: (r.covered_replannable || r.dispatched_replannable)
+      ? (
+        <span style={{ fontSize: 12 }} title="Not picked up yet, so a better-fitting driver could still take them. Covered = driver not told; Dispatched = driver already told, needs a call.">
+          {r.covered_replannable ? `${r.covered_replannable} covered` : ""}{r.covered_replannable && r.dispatched_replannable ? " · " : ""}{r.dispatched_replannable ? `${r.dispatched_replannable} dispatched` : ""}
+        </span>
+      )
+      : <span style={{ color: "var(--clg-text-muted)" }}>—</span>,
     loadsCell: <span style={{ fontSize: 11.5, color: "var(--clg-text-muted)" }}>{(r.load_numbers ?? []).slice(0, 6).join(", ")}{(r.load_numbers ?? []).length > 6 ? ` +${r.load_numbers.length - 6}` : ""}</span>,
   }));
 
@@ -70,6 +78,7 @@ export default function DispatchPressureView() {
       <div style={{ marginTop: 16, fontSize: 11.5, color: "var(--clg-text-muted)", maxWidth: 820, lineHeight: 1.6 }}>
         Heat = gap × urgency (3 for a load already past its original LBT and inside the 2-business-day scorecard window, 2 for pickup today or tomorrow, 1 later).
         Watch list: Louisville, Lexington, Crossville, McDonough, Palatka and Jax outbound. “Other” markets are open loads picking up elsewhere — mostly outside the CLG fleet’s footprint — so they are hidden by default.
+        “Could re-plan” counts Covered loads (driver not told) and Dispatched loads (driver already told, so it needs a call) in that market and day that haven’t been picked up — a better-fitting driver could still take them. They are not counted as need.
         A driver already needed for an earlier day isn’t counted again for a later one. Drivers with no hours clock aren’t counted as supply.
         Louisville yard trailer count isn’t shown yet (it needs the DHL trailer report feed).
       </div>

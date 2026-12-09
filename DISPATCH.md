@@ -21,6 +21,8 @@ library; CLG Transportation only.
 | Board cleanup tab | `dispatch_board_hygiene_v` → Dispatch → Board cleanup (scorecard risk, :01 times, 23:59 appointments, stacked loads) |
 | Teams alerts | `dispatch-teams-alerts` edge function + hourly cron; **sends nothing until the `TEAMS_WEBHOOK_URL` secret is set** |
 
+**Which loads a driver can be planned onto:** Open (a new assignment), Covered (yellow — driver not told, free to swap) and Dispatched-but-not-picked-up (blue — driver already told, re-plan needs a call). Anything picked up (In Transit, Delivered, Invoiced, Completed, Paid) is never offered. Pressure's *need* counts Open loads only (per the market-pressure method); *Could re-plan* shows the covered/dispatched loads alongside.
+
 All views are read-only. Samsara hours (`unit_hos_status`) and the 15-minute Alvys trip refresh already existed;
 the open-loads sync runs every 30 minutes (staggered).
 
