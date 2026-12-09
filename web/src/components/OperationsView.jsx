@@ -418,7 +418,7 @@ export default function OperationsView() {
         })}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1.6fr 1fr", gap: 20, alignItems: "flex-start" }}>
+      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : "minmax(0, 1.6fr) minmax(0, 1fr)", gap: 20, alignItems: "flex-start" }}>
         <div>
           {MODULES.map((mod) => {
             const modKpis = KPIS.filter((k) => k.module === mod.id);

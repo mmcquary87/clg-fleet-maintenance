@@ -146,7 +146,7 @@ export default function MechanicView() {
         <div style={{ fontFamily: "var(--clg-font-heading)", fontWeight: 700, fontSize: 22, color: "var(--clg-navy)" }}>
           Mechanic queue
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Button size="md" variant="outline" iconLeft={<ClipboardCheck size={15} />} onClick={() => setInspecting(true)}>
             Tractor inspection
           </Button>

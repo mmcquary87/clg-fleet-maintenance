@@ -87,7 +87,7 @@ export default function HomeTimeView({ session }) {
         )}
       </div>
 
-      <div style={{ display: "flex", gap: 6, marginBottom: 14 }}>
+      <div style={{ display: "flex", gap: 6, marginBottom: 14, flexWrap: "wrap" }}>
         <button
           onClick={() => setView("schedules")}
           style={{
