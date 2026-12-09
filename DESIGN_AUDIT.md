@@ -60,6 +60,10 @@ but an admin sees everything. Consider shorter labels and collapsing rarely used
 Some screens show a card with "Nothing waiting…", others show a bare table header, others a spinner with
 different wording. Worth one shared EmptyState / Loading component.
 
+## Progress
+
+- 2026-12-09: **Phone shell done** (step 1). On phones the icon rail is replaced by a hamburger in the top bar that opens a labeled slide-over menu (44 px rows, scrim, Escape closes, page doesn't scroll behind it); the top bar shows just the page title and "New work order" becomes a 44 px icon button. Desktop unchanged. Pages now get the full phone width, which alone removes ~64 px of the horizontal overflow; the wide tables/toolbars on the 11 other screens are still to fix (step 4).
+
 ## Recommended order of work
 
 1. **Phone shell** (one change, helps every screen): replace the icon-only rail with a hamburger + slide-over

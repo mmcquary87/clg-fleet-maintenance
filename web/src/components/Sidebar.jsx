@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   LayoutGrid, MapPin, RefreshCw, BarChart3, ClipboardList, CircleDollarSign, Truck, Briefcase, User, Wrench,
   Settings, LogOut, ChevronsLeft, ChevronsRight, Shield, ShieldAlert, ClipboardCheck, UserPlus, FileCheck2, Home, Megaphone, ListChecks,
-  Building2, Contact, Gavel, CalendarClock, Mail, Route, Users, Gauge, Eraser, SlidersHorizontal, Link2,
+  Building2, Contact, Gavel, CalendarClock, Mail, Route, Users, Gauge, Eraser, SlidersHorizontal, Link2, X,
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useIsMobile } from "../hooks/useIsMobile";
@@ -120,18 +120,27 @@ function iconButtonStyle() {
   };
 }
 
-export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin, isMechanic, isRecruiter, isDriver, canUseDispatch, email, displayName }) {
+export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin, isMechanic, isRecruiter, isDriver, canUseDispatch, email, displayName, mobileOpen = false, onCloseMobile }) {
   const [collapsedPreference, setCollapsedPreference] = useState(() => {
     try { return localStorage.getItem(COLLAPSE_STORAGE_KEY) === "1"; } catch { return false; }
   });
-  // Below the mobile breakpoint, always show the icon-only rail — a
-  // 230px sidebar would eat over half a phone screen's width, and there's
-  // no room to usefully toggle back to expanded, so the collapse/expand
-  // button itself is hidden too rather than offering a choice with only
-  // one workable answer. Desktop keeps the user's own persisted
-  // preference untouched.
+  // Below the mobile breakpoint the sidebar is not a column at all: it is a labeled slide-over menu
+  // (opened from the hamburger in the top bar) so the page gets the full phone width and every item
+  // is readable -- the old 64px icon rail left ~20 unlabeled icons. Desktop keeps the user's own
+  // persisted collapse preference untouched.
   const isMobile = useIsMobile();
-  const collapsed = isMobile || collapsedPreference;
+  const collapsed = !isMobile && collapsedPreference;
+
+  // Phone drawer: Escape closes it, and the page behind doesn't scroll while it is open.
+  const drawerOpen = isMobile && mobileOpen;
+  useEffect(() => {
+    if (!drawerOpen) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") onCloseMobile?.(); };
+    window.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prevOverflow; };
+  }, [drawerOpen, onCloseMobile]);
 
   const toggleCollapsed = () => {
     setCollapsedPreference((prev) => {
@@ -169,12 +178,30 @@ export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin,
       ? [RECRUITING_GROUP]
       : isAdmin ? [...withMechanic, RECRUITING_GROUP] : withMechanic;
 
+  const shellStyle = isMobile
+    ? {
+        position: "fixed", top: 0, left: 0, bottom: 0, width: "min(300px, 86vw)", zIndex: 60,
+        background: "var(--clg-navy)", display: "flex", flexDirection: "column", padding: "20px 0",
+        transform: mobileOpen ? "translateX(0)" : "translateX(-102%)",
+        visibility: mobileOpen ? "visible" : "hidden",
+        transition: mobileOpen ? "transform .2s ease" : "transform .2s ease, visibility 0s linear .2s",
+        boxShadow: mobileOpen ? "0 0 32px rgba(0,0,0,.35)" : "none",
+      }
+    : {
+        width: collapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH, flexShrink: 0, background: "var(--clg-navy)", minHeight: "100vh",
+        position: "sticky", top: 0, alignSelf: "flex-start", display: "flex", flexDirection: "column", padding: "20px 0",
+        transition: "width .15s ease",
+      };
+
   return (
-    <div style={{
-      width: collapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH, flexShrink: 0, background: "var(--clg-navy)", minHeight: "100vh",
-      position: "sticky", top: 0, alignSelf: "flex-start", display: "flex", flexDirection: "column", padding: "20px 0",
-      transition: "width .15s ease",
-    }}>
+    <>
+    {drawerOpen && (
+      <div onClick={onCloseMobile} aria-hidden="true" style={{ position: "fixed", inset: 0, zIndex: 59, background: "rgba(18,33,61,.55)" }} />
+    )}
+    <div
+      style={shellStyle}
+      {...(isMobile ? { role: "dialog", "aria-modal": "true", "aria-label": "Main menu" } : {})}
+    >
       <div style={{ display: "flex", alignItems: "center", justifyContent: collapsed ? "center" : "space-between", padding: collapsed ? "0 0 22px" : "0 12px 22px 20px" }}>
         <button
           onClick={() => onNavigate("board")}
@@ -192,9 +219,14 @@ export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin,
             </div>
           )}
         </button>
-        {!collapsed && (
+        {!collapsed && !isMobile && (
           <button onClick={toggleCollapsed} title="Collapse sidebar" style={iconButtonStyle()}>
             <ChevronsLeft size={15} />
+          </button>
+        )}
+        {isMobile && (
+          <button onClick={onCloseMobile} aria-label="Close menu" style={{ ...iconButtonStyle(), padding: 10, marginRight: -6 }}>
+            <X size={20} />
           </button>
         )}
       </div>
@@ -231,10 +263,10 @@ export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin,
                   style={{
                     display: "flex", alignItems: "center", justifyContent: collapsed ? "center" : "flex-start",
                     gap: collapsed ? 0 : 12, width: collapsed ? 40 : "calc(100% - 24px)", margin: collapsed ? "0 auto 4px" : "0 12px",
-                    padding: collapsed ? "10px" : "10px 12px", borderRadius: "var(--clg-radius-md)", border: "none", cursor: "pointer", textAlign: "left",
+                    padding: collapsed ? "10px" : isMobile ? "14px 12px" : "10px 12px", borderRadius: "var(--clg-radius-md)", border: "none", cursor: "pointer", textAlign: "left",
                     background: active ? "var(--clg-royal)" : "transparent",
                     color: active ? "#fff" : "var(--clg-mercury)",
-                    fontFamily: "var(--clg-font-body)", fontWeight: active ? 600 : 500, fontSize: 13.5,
+                    fontFamily: "var(--clg-font-body)", fontWeight: active ? 600 : 500, fontSize: isMobile ? 15 : 13.5,
                   }}
                 >
                   <item.Icon size={16} style={{ flexShrink: 0 }} />
@@ -275,5 +307,6 @@ export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin,
         </div>
       </div>
     </div>
+    </>
   );
 }

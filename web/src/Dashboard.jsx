@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { Menu, Plus } from "lucide-react";
 import { useProfile } from "./hooks/useProfile";
+import { useIsMobile } from "./hooks/useIsMobile";
 import Sidebar from "./components/Sidebar";
 import Board from "./components/board/Board";
 import SpendView from "./components/SpendView";
@@ -111,6 +112,10 @@ function initialTab() {
 
 export default function Dashboard({ session }) {
   const [tab, setTab] = useState(initialTab);
+  // Phone shell: the nav is a slide-over menu opened from the top bar's hamburger (see Sidebar).
+  const isMobile = useIsMobile();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const navigate = (id) => { setTab(id); setMenuOpen(false); };
   const [woInitialCategory, setWoInitialCategory] = useState(null);
   const { profile, isAdmin, canUseMechanicQueue } = useProfile(session.user.id);
   const isMechanic = profile?.role === "mechanic";
@@ -171,31 +176,43 @@ export default function Dashboard({ session }) {
 
   return (
     <div className="app" style={{ display: "flex", minHeight: "100vh", background: "var(--clg-surface-subtle)" }}>
-      <Sidebar tab={effectiveTab} onNavigate={setTab} canUseMechanicQueue={canUseMechanicQueue} isAdmin={isAdmin} isMechanic={isMechanic} isRecruiter={isRecruiter} isDriver={isDriver} canUseDispatch={canUseDispatch} email={session.user.email} displayName={profile?.full_name?.trim() || null} />
+      <Sidebar tab={effectiveTab} onNavigate={navigate} mobileOpen={menuOpen} onCloseMobile={() => setMenuOpen(false)} canUseMechanicQueue={canUseMechanicQueue} isAdmin={isAdmin} isMechanic={isMechanic} isRecruiter={isRecruiter} isDriver={isDriver} canUseDispatch={canUseDispatch} email={session.user.email} displayName={profile?.full_name?.trim() || null} />
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
         <div style={{
           height: 64, flexShrink: 0, background: "#fff", boxShadow: "0 1px 0 rgba(34,59,98,.08)",
-          position: "sticky", top: 0, zIndex: 1, display: "flex", alignItems: "center", padding: "0 28px",
+          position: "sticky", top: 0, zIndex: 1, display: "flex", alignItems: "center", padding: isMobile ? "0 8px" : "0 28px", gap: isMobile ? 4 : 0,
         }}>
-          <span style={{ fontSize: 13, color: "var(--clg-pewter)" }}>
-            {group}
-            <span style={{ margin: "0 6px", color: "var(--clg-moon)" }}>/</span>
-          </span>
-          <span style={{ fontFamily: "var(--clg-font-heading)", fontWeight: 600, fontSize: 14, color: "var(--clg-navy)" }}>{page}</span>
+          {isMobile && (
+            <button
+              onClick={() => setMenuOpen(true)} aria-label="Open menu"
+              style={{ width: 44, height: 44, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", cursor: "pointer", color: "var(--clg-navy)" }}
+            >
+              <Menu size={22} />
+            </button>
+          )}
+          {!isMobile && (
+            <span style={{ fontSize: 13, color: "var(--clg-pewter)" }}>
+              {group}
+              <span style={{ margin: "0 6px", color: "var(--clg-moon)" }}>/</span>
+            </span>
+          )}
+          <span style={{ fontFamily: "var(--clg-font-heading)", fontWeight: 600, fontSize: isMobile ? 15 : 14, color: "var(--clg-navy)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{page}</span>
 
           {effectiveTab !== "intake" && !isRecruiter && !isDriver && (
             <button
               onClick={() => setTab("intake")}
+              aria-label="New work order"
               style={{
-                marginLeft: "auto", display: "flex", alignItems: "center", gap: 5, cursor: "pointer",
+                marginLeft: "auto", display: "flex", alignItems: "center", justifyContent: "center", gap: 5, cursor: "pointer", flexShrink: 0,
                 background: "var(--clg-scarlet)", border: "none",
-                borderRadius: "var(--clg-radius-md)", padding: "9px 16px",
+                borderRadius: "var(--clg-radius-md)", padding: isMobile ? 0 : "9px 16px",
+                width: isMobile ? 44 : undefined, height: isMobile ? 44 : undefined,
                 fontFamily: "var(--clg-font-heading)", fontWeight: 700, fontSize: 11.5,
                 color: "#fff", textTransform: "uppercase", letterSpacing: "0.04em",
               }}
             >
-              <Plus size={13} /> New Work Order
+              {isMobile ? <Plus size={20} /> : <><Plus size={13} /> New Work Order</>}
             </button>
           )}
         </div>
