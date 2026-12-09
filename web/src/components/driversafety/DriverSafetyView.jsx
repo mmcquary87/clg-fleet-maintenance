@@ -214,7 +214,7 @@ function RankingsTable({ ranked, range }) {
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 0", flexWrap: "wrap", gap: 8 }}>
         <Eyebrow>Ranked · lowest score first · click a driver for their point breakdown</Eyebrow>
-        <div style={{ display: "flex", gap: 6 }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {BAND_FILTERS.map((b) => (
             <FilterChip key={b} active={bandFilter === b} onClick={() => setBandFilter(b)}>
               {b === "all" ? "All" : BAND_LABEL[b]}
@@ -222,7 +222,7 @@ function RankingsTable({ ranked, range }) {
           ))}
         </div>
       </div>
-      <Table columns={COLUMNS} rows={visible} sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+      <Table mobile="cards" columns={COLUMNS} rows={visible} sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
       <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 4px", fontSize: 12, color: "var(--clg-text-muted)" }}>
         <span>Showing {visible.length} of {filtered.length} scored drivers · {rangeSpanLabel(range)}</span>
         {filtered.length > TABLE_PAGE_SIZE && (
@@ -241,7 +241,7 @@ function RankingsTable({ ranked, range }) {
 
 function GraceAndScoring({ graceDrivers }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+    <div className="clg-stack-phone" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
       <div style={{ background: "var(--clg-surface-card)", borderRadius: "var(--clg-radius-md)", boxShadow: "var(--clg-shadow-resting)", padding: 20 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
           <Eyebrow>In grace period</Eyebrow>
@@ -341,7 +341,7 @@ function WhereThePointsGo({ categoryBreakdown }) {
 
 function Trends({ snapshots, snapshotsLoading, changeSinceFirst, categoryBreakdown }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+    <div className="clg-stack-phone" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
       <div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 12 }}>
           <Eyebrow>Fleet average, last {snapshots.length} day{snapshots.length === 1 ? "" : "s"}</Eyebrow>
@@ -462,7 +462,7 @@ export default function DriverSafetyView() {
         <div style={{ padding: 16, background: "#FBEAEB", color: "var(--clg-ruby)", fontSize: 13, marginTop: 16 }}>{error}</div>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginTop: 20 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14, marginTop: 20 }}>
         <div style={{ background: "var(--clg-surface-card)", borderRadius: "var(--clg-radius-md)", boxShadow: "var(--clg-shadow-resting)", padding: 16 }}>
           <StatBlock align="left" value={totals.fleetAverage !== null ? round1(totals.fleetAverage) : "—"} label="Fleet average" note="of 100" />
         </div>
@@ -485,13 +485,13 @@ export default function DriverSafetyView() {
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: 2, marginTop: 20, background: "var(--clg-surface-subtle)", borderRadius: "var(--clg-radius-md)", padding: 4 }}>
+      <div style={{ display: "flex", gap: 2, marginTop: 20, background: "var(--clg-surface-subtle)", borderRadius: "var(--clg-radius-md)", padding: 4, overflowX: "auto" }}>
         {TABS.map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
             style={{
-              flex: 1, border: "none", cursor: "pointer", borderRadius: "var(--clg-radius-sm)", padding: "10px 14px", textAlign: "left",
+              flex: 1, minWidth: 140, border: "none", cursor: "pointer", borderRadius: "var(--clg-radius-sm)", padding: "10px 14px", textAlign: "left",
               background: tab === t.id ? "var(--clg-surface-card)" : "transparent",
               boxShadow: tab === t.id ? "var(--clg-shadow-resting)" : "none",
             }}

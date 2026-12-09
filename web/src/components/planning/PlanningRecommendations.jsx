@@ -103,7 +103,7 @@ export default function PlanningRecommendations() {
       )}
 
       <div style={{ background: "var(--clg-surface-card)", borderRadius: "var(--clg-radius-md)", boxShadow: "var(--clg-shadow-resting)", padding: 20 }}>
-        <Table columns={COLUMNS} rows={tableRows} />
+        <Table mobile="cards" columns={COLUMNS} rows={tableRows} />
         {filtered.length === 0 && !error && (
           <div style={{ padding: "24px 0", color: "var(--clg-text-muted)", fontSize: 13, textAlign: "center" }}>
             {statusFilter === "open" ? "No open recommendations right now." : "Nothing matches this filter."}

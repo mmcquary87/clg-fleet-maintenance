@@ -114,7 +114,7 @@ export default function IncidentMap() {
         <div style={{ padding: 16, background: "#FBEAEB", color: "var(--clg-ruby)", fontSize: 13, marginBottom: 12 }}>{error}</div>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 220px", gap: 16 }}>
+      <div className="clg-stack-phone" style={{ display: "grid", gridTemplateColumns: "1fr 220px", gap: 16 }}>
         <div ref={containerRef} style={{ height: 460, borderRadius: "var(--clg-radius-md)", overflow: "hidden" }} />
         <div>
           <Eyebrow style={{ marginBottom: 10 }}>Legend</Eyebrow>

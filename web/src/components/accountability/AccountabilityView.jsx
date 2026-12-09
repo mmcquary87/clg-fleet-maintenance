@@ -159,6 +159,7 @@ function DriversOverview({ drivers, onSelectDriver }) {
       ) : (
         <>
           <Table
+            mobile="cards"
             columns={[
               { key: "rank", label: "#", align: "right", sortable: false },
               { key: "driver_name", label: "Driver" },
@@ -385,7 +386,7 @@ export default function AccountabilityView({ session }) {
 
       <SpeedingCoachingSuggestions session={session} onLogged={reload} />
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 14, marginTop: 20 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14, marginTop: 20 }}>
         <div style={PANEL_STYLE}>
           <StatBlock align="left" value={activeDrivers.length} label="Total drivers" />
         </div>
@@ -403,7 +404,7 @@ export default function AccountabilityView({ session }) {
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 14, marginTop: 14 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14, marginTop: 14 }}>
         <div style={PANEL_STYLE}>
           <StatBlock align="left" value={totals.reviewCount} label="Needs review" note="score or fleet average missing" />
         </div>
@@ -421,7 +422,7 @@ export default function AccountabilityView({ session }) {
       </div>
 
       <Eyebrow style={{ marginTop: 24, display: "block" }}>Fleet summary</Eyebrow>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginTop: 10 }}>
+      <div className="clg-stack-phone" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginTop: 10 }}>
         <BreakdownBars
           title="By coaching stage"
           items={Object.entries(totals.coachingStageCounts).map(([label, count]) => ({ label, count }))}
@@ -446,7 +447,7 @@ export default function AccountabilityView({ session }) {
           <span>{filtersActive ? `Showing ${filtered.length} of ${incidents.length} incidents` : `${incidents.length} incident${incidents.length === 1 ? "" : "s"}`}</span>
           {filtersActive && <Button size="sm" variant="outline" onClick={() => setFilters(EMPTY_FILTERS)}>Clear filters</Button>}
         </div>
-        <Table columns={columns} rows={rows} />
+        <Table mobile="cards" columns={columns} rows={rows} />
         {incidents.length === 0 ? (
           <div style={{ padding: "24px 0", color: "var(--clg-text-muted)", fontSize: 13, textAlign: "center" }}>
             No incidents logged yet.

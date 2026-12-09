@@ -195,8 +195,8 @@ export default function MissingDvirs({ range = null }) {
       )}
 
       {view === "driver"
-        ? <Table columns={driverColumns} rows={driverRows} />
-        : <Table columns={EVENT_COLUMNS} rows={eventRows} />}
+        ? <Table mobile="cards" columns={driverColumns} rows={driverRows} />
+        : <Table mobile="cards" columns={EVENT_COLUMNS} rows={eventRows} />}
       {filtered.length === 0 && !error && (
         <div style={{ padding: "24px 0", color: "var(--clg-text-muted)", fontSize: 13, textAlign: "center" }}>
           {rows.length === 0 ? "No missing DVIRs in this period." : "No missing DVIRs match this filter."}
