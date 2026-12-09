@@ -166,7 +166,7 @@ export default function AllInspectionsView() {
 
       {error && <Alert tone="critical" title="Couldn't load inspections" style={{ marginTop: 16 }}>{error}</Alert>}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginTop: 18 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14, marginTop: 18 }}>
         <div style={PANEL_STYLE}><StatBlock align="left" value={all.length} label="Completed" /></div>
         <div style={PANEL_STYLE}><StatBlock align="left" value={count("passed")} label="Passed" /></div>
         <div style={PANEL_STYLE}><StatBlock align="left" value={count("repaired")} label="Passed after repair" /></div>
@@ -178,7 +178,7 @@ export default function AllInspectionsView() {
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 18 }}>
         <DateRangeFilter onChange={setRange} defaultPresetId="all" />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(200px, 1.4fr) 200px 210px 210px auto", gap: 12, alignItems: "center", marginTop: 12 }}>
+      <div className="clg-stack-phone" style={{ display: "grid", gridTemplateColumns: "minmax(200px, 1.4fr) 200px 210px 210px auto", gap: 12, alignItems: "center", marginTop: 12 }}>
         <Input type="search" aria-label="Search inspections" placeholder="Search unit or inspector…" value={query} onChange={(e) => setQuery(e.target.value)} />
         <Select aria-label="Filter by unit type" value={unitType} onChange={(e) => setUnitType(e.target.value)} placeholder="Trucks & trailers" options={[{ value: "Truck", label: "Trucks" }, { value: "Trailer", label: "Trailers" }]} />
         <Select aria-label="Filter by result" value={result} onChange={(e) => setResult(e.target.value)} placeholder="All results" options={[{ value: "passed", label: "Passed" }, { value: "repaired", label: "Passed after repair" }, { value: "failed", label: "Needs attention" }]} />
@@ -190,9 +190,11 @@ export default function AllInspectionsView() {
       </div>
 
       <Table
+
+        mobile="cards"
         columns={[
           { key: "inspected_at", label: "Inspected" },
-          { key: "unit", label: "Unit" },
+          { key: "unit", label: "Unit", primary: true },
           { key: "kind", label: "Inspection" },
           { key: "unit_type", label: "Type" },
           { key: "result", label: "Result", sortable: false },

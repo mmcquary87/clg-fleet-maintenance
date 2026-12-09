@@ -80,7 +80,7 @@ export default function OnboardingView({ initialFilter }) {
             {filtered.length} onboarding case{filtered.length === 1 ? "" : "s"}
           </h2>
         </div>
-        <div style={{ display: "flex", gap: 10 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
           <div style={{ width: 160 }}>
             <Select options={STATUS_OPTIONS} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} />
           </div>

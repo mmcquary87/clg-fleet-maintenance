@@ -175,3 +175,9 @@ h1, h2, h3, h4, h5, h6 {
   /* Dense chip rows: 40px tall (44px would turn a 3-row filter bar into a wall). */
   .clg-filter-chip { min-height: 40px; }
 }
+
+/* A grid whose inline gridTemplateColumns is fixed (filter bars, 2-up panels) stacks to one column on phones.
+   !important is needed to beat the inline style; use it only on grid containers. */
+@media (max-width: 720px) {
+  .clg-stack-phone { grid-template-columns: 1fr !important; }
+}

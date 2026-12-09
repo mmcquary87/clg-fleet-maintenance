@@ -122,7 +122,7 @@ export default function RecruitingView({ initialFilter, onGoToCampaigns, onGoToC
             {flaggedCount > 0 ? `${flaggedCount} with an open review flag.` : "None flagged for review."}
           </p>
         </div>
-        <div style={{ display: "flex", gap: 10 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
           <div style={{ width: 170 }}>
             <Select options={SEGMENT_OPTIONS} value={segmentFilter} onChange={(e) => setSegmentFilter(e.target.value)} />
           </div>

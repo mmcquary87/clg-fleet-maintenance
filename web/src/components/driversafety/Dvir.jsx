@@ -237,7 +237,7 @@ export default function Dvir() {
         repair was already logged through another channel — avoids a duplicate. "Unlink" undoes either one.
       </div>
 
-      <Table columns={COLUMNS} rows={rows} />
+      <Table mobile="cards" columns={COLUMNS} rows={rows} />
       {filtered.length === 0 && !error && (
         <div style={{ padding: "24px 0", color: "var(--clg-text-muted)", fontSize: 13, textAlign: "center" }}>
           No defects match this filter.

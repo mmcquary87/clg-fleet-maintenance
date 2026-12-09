@@ -28,7 +28,7 @@ function SuggestionRow({ s, infractions, session, onLog, onDismiss }) {
 
   return (
     <div style={{ padding: "12px 0", borderBottom: "1px solid var(--clg-border-subtle)" }}>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1.3fr 1.5fr 200px 200px auto", gap: 12, alignItems: "center" }}>
+      <div className="clg-stack-phone" style={{ display: "grid", gridTemplateColumns: "1fr 1.3fr 1.5fr 200px 200px auto", gap: 12, alignItems: "center" }}>
         <div>
           <div style={{ fontWeight: 700, fontSize: 13 }}>{s.driver_name}</div>
           <div style={{ fontSize: 11.5, color: "var(--clg-text-muted)" }}>{s.suggested_stage ?? "—"} suggested</div>
