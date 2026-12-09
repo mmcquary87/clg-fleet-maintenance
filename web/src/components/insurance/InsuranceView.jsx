@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Loader2, Download, CheckCircle2 } from "lucide-react";
-import { Card, Alert, Eyebrow, Badge, Button } from "../../ds";
+import { Card, Alert, Badge, Button, Page, PageHeader } from "../../ds";
 import { useMilesDriven } from "../../hooks/useMilesDriven";
 import { useInsuranceFiling } from "../../hooks/useInsuranceFiling";
 import { useIsMobile } from "../../hooks/useIsMobile";
@@ -287,17 +287,14 @@ export default function InsuranceView({ onGoToUnits }) {
   };
 
   return (
-    <div style={{ padding: "28px", fontFamily: "var(--clg-font-body)", color: "var(--clg-text-body)", maxWidth: 1200, margin: "0 auto" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 20, flexWrap: "wrap", gap: 16 }}>
-        <div>
-          <Eyebrow tone="brand">Insurance</Eyebrow>
-          <h2 style={{ fontSize: "var(--clg-size-h4)", fontWeight: 700, marginTop: 4 }}>Monthly equipment &amp; premium filing</h2>
-          <p style={{ fontSize: 13, color: "var(--clg-text-muted)", marginTop: 6, maxWidth: 620, lineHeight: 1.6 }}>
-            Computes the three figures the insurer asks for each month from Alvys trip data and the unit register —
-            the same source the Spend page's cost per mile runs on.
-          </p>
-        </div>
-        <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
+    <Page maxWidth={1200}>
+      <PageHeader
+        eyebrow="Insurance"
+        title="Monthly equipment &amp; premium filing"
+        lede="Computes the three figures the insurer asks for each month from Alvys trip data and the unit register — the same source the Spend page's cost per mile runs on."
+        ledeMaxWidth={620}
+        actions={<>
+<div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
           <Button variant="outline" size="sm" iconLeft={<Download size={14} />} onClick={handleExport} disabled={exportBusy || !canFile}>
             Export filing
           </Button>
@@ -318,7 +315,8 @@ export default function InsuranceView({ onGoToUnits }) {
             </Button>
           )}
         </div>
-      </div>
+        </>}
+      />
 
       <Card style={{ marginBottom: 14, padding: "16px 20px" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
@@ -605,6 +603,6 @@ export default function InsuranceView({ onGoToUnits }) {
           </Card>
         </div>
       </div>
-    </div>
+    </Page>
   );
 }

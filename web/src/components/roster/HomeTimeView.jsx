@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Plus, Loader2, History, CalendarClock, ListChecks, Inbox, Check, X } from "lucide-react";
-import { Card, Badge, Button, Eyebrow, Alert } from "../../ds";
+import { Card, Badge, Button, Alert, Page, PageHeader } from "../../ds";
 import { useHomeTime } from "../../hooks/useHomeTime";
 import { useHomeTimeRequests } from "../../hooks/useHomeTimeRequests";
 import { useProfile } from "../../hooks/useProfile";
@@ -73,19 +73,18 @@ export default function HomeTimeView({ session }) {
   };
 
   return (
-    <div style={{ padding: "28px", fontFamily: "var(--clg-font-body)", color: "var(--clg-text-body)", maxWidth: 1100, margin: "0 auto" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 12 }}>
-        <div>
-          <Eyebrow tone="brand">Home Time</Eyebrow>
-          <h2 style={{ fontSize: "var(--clg-size-h4)", fontWeight: 700, marginTop: 4 }}>Planned home-time schedules</h2>
-          <p style={{ fontSize: 12.5, color: "var(--clg-text-muted)", marginTop: 4 }}>
-            Standing recurring commitments — feeds Driver Schedule Adherence (KPI 17) once compared against actual activity.
-          </p>
-        </div>
-        {canEditRoster && (
+    <Page maxWidth={1100}>
+      <PageHeader
+        eyebrow="Home Time"
+        title="Planned home-time schedules"
+        lede="Standing recurring commitments — feeds Driver Schedule Adherence (KPI 17) once compared against actual activity."
+        marginBottom={16}
+        actions={<>
+{canEditRoster && (
           <Button size="sm" iconLeft={<Plus size={15} />} onClick={() => setEditingRow(null)}>Add schedule</Button>
         )}
-      </div>
+        </>}
+      />
 
       <div style={{ display: "flex", gap: 6, marginBottom: 14, flexWrap: "wrap" }}>
         <button
@@ -313,6 +312,6 @@ export default function HomeTimeView({ session }) {
           onDelete={handleDelete}
         />
       )}
-    </div>
+    </Page>
   );
 }

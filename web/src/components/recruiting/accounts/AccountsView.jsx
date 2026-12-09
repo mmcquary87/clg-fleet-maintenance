@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { Badge, Select, Alert, Eyebrow } from "../../../ds";
+import { Badge, Select, Alert, Page, PageHeader } from "../../../ds";
 import { useAccounts } from "../../../hooks/useAccounts";
 
 const TYPE_LABELS = { owner_operator: "Owner-operator", small_fleet: "Small fleet", brokerage_carrier: "Brokerage carrier", individual: "Individual" };
@@ -19,20 +19,18 @@ export default function AccountsView({ onOpenAccount }) {
   const filtered = useMemo(() => accounts.filter((a) => !typeFilter || a.account_type === typeFilter), [accounts, typeFilter]);
 
   return (
-    <div style={{ padding: 28, fontFamily: "var(--clg-font-body)", color: "var(--clg-text-body)", maxWidth: 1100, margin: "0 auto" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
-        <div>
-          <Eyebrow tone="brand">Recruiting</Eyebrow>
-          <h2 style={{ fontSize: "var(--clg-size-h4)", fontWeight: 700, marginTop: 4 }}>
-            {accounts.length} account{accounts.length === 1 ? "" : "s"}
-          </h2>
-        </div>
-        {accounts.length > 0 && (
+    <Page maxWidth={1100}>
+      <PageHeader
+        eyebrow="Recruiting"
+        title={<>{accounts.length} account{accounts.length === 1 ? "" : "s"}</>}
+        actions={<>
+{accounts.length > 0 && (
           <div style={{ width: 190 }}>
             <Select options={TYPE_OPTIONS} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} />
           </div>
         )}
-      </div>
+        </>}
+      />
 
       {error && <Alert tone="critical" title="Couldn't load accounts" style={{ marginBottom: 16 }}>{error}</Alert>}
 
@@ -82,6 +80,6 @@ export default function AccountsView({ onOpenAccount }) {
           </table>
         </div>
       )}
-    </div>
+    </Page>
   );
 }

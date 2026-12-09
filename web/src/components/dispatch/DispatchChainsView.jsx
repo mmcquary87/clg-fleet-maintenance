@@ -48,6 +48,11 @@ function LegsTable({ legs }) {
     left: l.hours_left === null || l.hours_left === undefined ? "—" : Number(l.hours_left).toFixed(1),
     why: (
       <span style={{ fontSize: 12 }}>
+        {l.is_connector && (
+          <span style={{ display: "inline-flex", alignItems: "center", marginRight: 6 }}>
+            <StatusPill tone="yellow">CapLog connector</StatusPill>
+          </span>
+        )}
         {l.replan_from_driver && (
           <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "var(--clg-ruby)", fontWeight: 600, marginRight: 6 }}>
             <Phone size={12} /> {l.load_status === "Dispatched" ? "Already dispatched — call the driver" : "Re-plan"}
@@ -139,6 +144,7 @@ export default function DispatchChainsView() {
   const [filter, setFilter] = useState("proposed");
   const [actionError, setActionError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [includeCapLog, setIncludeCapLog] = useState(false);
 
   if (loading) return <Loading label="Loading chains…" />;
 
@@ -150,7 +156,7 @@ export default function DispatchChainsView() {
 
   const onBuild = async () => {
     setActionError(null);
-    const msg = await build();
+    const msg = await build({ includeCapLog });
     if (msg) setActionError(msg);
   };
   const onDecide = async (id, status) => {
@@ -172,6 +178,10 @@ export default function DispatchChainsView() {
 
       <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", marginTop: 16 }}>
         <Button iconLeft={<Hammer size={14} />} disabled={building} onClick={onBuild}>{building ? "Building…" : run ? "Rebuild chains" : "Build chains"}</Button>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12.5, cursor: "pointer" }} title="CapLog freight is hidden everywhere else. With this on, a chain may use one as a connecting load between CLG loads.">
+          <input type="checkbox" checked={includeCapLog} onChange={(e) => setIncludeCapLog(e.target.checked)} />
+          Include CapLog connecting loads
+        </label>
         <span style={{ fontSize: 12.5, color: "var(--clg-text-muted)" }}>
           {run
             ? <>Last built {fmtET(run.run_at)}{run.run_by ? ` by ${run.run_by}` : ""} · {run.drivers_chained} drivers chained · {run.loads_used} loads · {run.gap_lanes} gap lane{run.gap_lanes === 1 ? "" : "s"}. Rebuilding replaces anything still waiting for a decision; accepted chains are kept and their loads stay out of the new run.</>
@@ -219,6 +229,7 @@ export default function DispatchChainsView() {
       <div style={{ marginTop: 20, fontSize: 11.5, color: "var(--clg-text-muted)", maxWidth: 820, lineHeight: 1.6 }}>
         Chains are built greedily per driver, Flex drivers first, then Normal, then Tight. A load can only appear in one chain. Deadhead is capped, pickup and delivery windows are never moved, and a Dispatched load is offered to a different driver only when that saves enough deadhead (see Rules).
         Score favors covering a short market, loads past their original LBT, and revenue per mile above the floor; it penalizes deadhead, Alabama, late Mendez/AJC arrivals and TN-to-South-FL moves while Louisville is short.
+        CapLog freight (Capital Logistics Group customers, e.g. Indiana Sugars) is not CLG’s to move and is hidden everywhere else; with “Include CapLog connecting loads” on, a chain may use at most one as a connector after a CLG load, tagged as such.
         Not built yet: editing a chain (reject and rebuild instead), loaded-trailer and Palatka first-in-first-out preferences, DHL early-load, and the “next best option” conflict rule.
         “Rate n/a” means Alvys has no customer rate on that load yet, so it isn’t counted in revenue.
       </div>

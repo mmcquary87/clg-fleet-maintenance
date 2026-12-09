@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { StatusPill, Select, Alert, Eyebrow } from "../../../ds";
+import { StatusPill, Select, Alert, Page, PageHeader } from "../../../ds";
 import { useContacts } from "../../../hooks/useContacts";
 
 const FILTER_OPTIONS = [
@@ -20,18 +20,16 @@ export default function ContactsView({ onOpenContact }) {
   }), [contacts, filter]);
 
   return (
-    <div style={{ padding: 28, fontFamily: "var(--clg-font-body)", color: "var(--clg-text-body)", maxWidth: 1000, margin: "0 auto" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
-        <div>
-          <Eyebrow tone="brand">Recruiting</Eyebrow>
-          <h2 style={{ fontSize: "var(--clg-size-h4)", fontWeight: 700, marginTop: 4 }}>
-            {filtered.length} contact{filtered.length === 1 ? "" : "s"}
-          </h2>
-        </div>
-        <div style={{ width: 170 }}>
+    <Page maxWidth={1000}>
+      <PageHeader
+        eyebrow="Recruiting"
+        title={<>{filtered.length} contact{filtered.length === 1 ? "" : "s"}</>}
+        actions={<>
+<div style={{ width: 170 }}>
           <Select options={FILTER_OPTIONS} value={filter} onChange={(e) => setFilter(e.target.value)} />
         </div>
-      </div>
+        </>}
+      />
 
       {error && <Alert tone="critical" title="Couldn't load contacts" style={{ marginBottom: 16 }}>{error}</Alert>}
 
@@ -77,6 +75,6 @@ export default function ContactsView({ onOpenContact }) {
           </table>
         </div>
       )}
-    </div>
+    </Page>
   );
 }

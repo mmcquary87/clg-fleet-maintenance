@@ -216,3 +216,11 @@ h1, h2, h3, h4, h5, h6 {
     font-size: var(--clg-size-caption) !important;
   }
 }
+
+/* ---- Page + PageHeader (ds/Page.jsx, ds/PageHeader.jsx) ---------------------------------------- */
+.clg-page { padding: 28px; }
+.clg-page-header__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+@media (max-width: 720px) {
+  .clg-page { padding: 16px 14px; }
+  .clg-page-header__actions { width: 100%; }
+}

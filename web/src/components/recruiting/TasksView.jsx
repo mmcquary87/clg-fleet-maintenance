@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { StatusPill, Select, Alert, Eyebrow } from "../../ds";
+import { StatusPill, Select, Alert, Page, PageHeader } from "../../ds";
 import { useTasks } from "../../hooks/useTasks";
 import { useAuth } from "../../hooks/useAuth";
 import { supabase } from "../../lib/supabaseClient";
@@ -36,15 +36,12 @@ export default function TasksView() {
   };
 
   return (
-    <div style={{ padding: 28, fontFamily: "var(--clg-font-body)", color: "var(--clg-text-body)", maxWidth: 900, margin: "0 auto" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
-        <div>
-          <Eyebrow tone="brand">Recruiting</Eyebrow>
-          <h2 style={{ fontSize: "var(--clg-size-h4)", fontWeight: 700, marginTop: 4 }}>
-            {tasks.length} task{tasks.length === 1 ? "" : "s"}
-          </h2>
-        </div>
-        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+    <Page maxWidth={900}>
+      <PageHeader
+        eyebrow="Recruiting"
+        title={<>{tasks.length} task{tasks.length === 1 ? "" : "s"}</>}
+        actions={<>
+<div style={{ display: "flex", gap: 10, alignItems: "center" }}>
           <div style={{ width: 150 }}>
             <Select options={STATUS_OPTIONS} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} />
           </div>
@@ -58,7 +55,8 @@ export default function TasksView() {
             Mine only
           </button>
         </div>
-      </div>
+        </>}
+      />
 
       {error && <Alert tone="critical" title="Couldn't load tasks" style={{ marginBottom: 16 }}>{error}</Alert>}
 
@@ -96,6 +94,6 @@ export default function TasksView() {
 
       {selectedLeadId && <LeadDetailModal leadId={selectedLeadId} onClose={() => setSelectedLeadId(null)} onLeadChanged={reload} />}
       {selectedCaseId && <OnboardingCaseModal caseId={selectedCaseId} onClose={() => setSelectedCaseId(null)} onCaseChanged={reload} />}
-    </div>
+    </Page>
   );
 }

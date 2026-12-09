@@ -35,6 +35,11 @@ export default function DispatchDriversView() {
     : `${count("Flex")} Flex · ${count("Normal")} Normal · ${count("Tight")} Tight${count("Unknown") ? ` · ${count("Unknown")} no hours on file` : ""}${homeCount ? ` · ${homeCount} on home time` : ""}.`
       + (first ? ` Plan ${first.driver_name} first (${first.hours_at_empty} hrs at empty near ${first.empty_point}).` : "");
 
+  // Fleets: drivers in a flatbed fleet only run flatbed freight (Rules: fleet.flatbed_names).
+  const flatNames = String(rules.find((x) => x.key === "fleet.flatbed_names")?.value_text ?? "")
+    .split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const isFlat = (r) => !!r.fleet_name && flatNames.includes(String(r.fleet_name).trim().toLowerCase());
+
   const visible = rows.filter((r) => tier === "all" || r.tier === tier);
 
   const tableRows = visible.map((r) => ({
@@ -43,7 +48,7 @@ export default function DispatchDriversView() {
       <div>
         <div style={{ fontWeight: 600 }}>{r.driver_name}</div>
         <div style={{ fontSize: 11, color: "var(--clg-text-muted)" }}>
-          {r.unit_number ? `Truck ${r.unit_number}` : "No truck"}{r.duty_status ? ` · ${r.duty_status}` : ""}
+          {r.unit_number ? `Truck ${r.unit_number}` : "No truck"}{r.duty_status ? ` · ${r.duty_status}` : ""}{r.fleet_name ? ` · ${r.fleet_name}` : ""}
         </div>
       </div>
     ),
@@ -66,6 +71,7 @@ export default function DispatchDriversView() {
         {(r.flags ?? []).map((f) => (
           <StatusPill key={f} tone={f === "Stretch" ? "yellow" : "neutral"}>{f}</StatusPill>
         ))}
+        {isFlat(r) && <StatusPill tone="neutral">Flatbed only</StatusPill>}
         {r.on_home_time && <StatusPill tone="neutral">Home time</StatusPill>}
       </div>
     ),

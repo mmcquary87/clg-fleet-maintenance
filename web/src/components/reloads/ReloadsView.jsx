@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Loader2, AlertTriangle, Clock, TrendingDown, Search } from "lucide-react";
-import { Eyebrow, Alert, Badge, Input, EmptyState } from "../../ds";
+import { Alert, Badge, Input, EmptyState, Page, PageHeader } from "../../ds";
 import { useReloadGaps } from "../../hooks/useReloadGaps";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import UnitDrawer from "../shared/UnitDrawer";
@@ -85,22 +85,20 @@ export default function ReloadsView() {
   );
 
   return (
-    <div style={{ padding: "28px", fontFamily: "var(--clg-font-body)", color: "var(--clg-text-body)", maxWidth: 1100, margin: "0 auto" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
-        <div>
-          <Eyebrow tone="brand">Reloads</Eyebrow>
-          <h2 style={{ fontSize: "var(--clg-size-h4)", fontWeight: 700, marginTop: 4 }}>Drivers who need a load</h2>
-          <p style={{ fontSize: 13.5, color: "var(--clg-text-muted)", marginTop: 6, maxWidth: 680 }}>
-            Capacity is judged by driver, not truck: active drivers with nothing dispatched in Alvys at all,
+    <Page maxWidth={1100}>
+      <PageHeader
+        eyebrow="Reloads"
+        title="Drivers who need a load"
+        lede={<>Capacity is judged by driver, not truck: active drivers with nothing dispatched in Alvys at all,
             drivers delivering within {DELIVERING_SOON_HOURS} hours with a real gap before their next load, and
-            drivers whose next load has more deadhead than the fleet's {EMPTY_MILE_TARGET_PCT}% planned-empty-mile target.
-          </p>
-        </div>
-        <div style={{ position: "relative", width: 260 }}>
+            drivers whose next load has more deadhead than the fleet's {EMPTY_MILE_TARGET_PCT}% planned-empty-mile target.</>}
+        actions={<>
+<div style={{ position: "relative", width: 260 }}>
           <Search size={14} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--clg-cool)" }} />
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Look up a driver or unit…" style={{ paddingLeft: 30 }} />
         </div>
-      </div>
+        </>}
+      />
 
       {error && <Alert tone="critical" title="Couldn't load reload data" style={{ marginBottom: 16 }}>{error}</Alert>}
 
@@ -330,6 +328,6 @@ export default function ReloadsView() {
       )}
 
       {openUnitId && <UnitDrawer unitId={openUnitId} onClose={() => setOpenUnitId(null)} />}
-    </div>
+    </Page>
   );
 }

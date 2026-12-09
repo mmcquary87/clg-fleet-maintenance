@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Loader2, Plus } from "lucide-react";
-import { Badge, StatusPill, Select, Alert, Eyebrow, Button } from "../../ds";
+import { Badge, StatusPill, Select, Alert, Button, Page, PageHeader } from "../../ds";
 import { useOnboardingCases } from "../../hooks/useOnboardingCases";
 import NewCaseForm from "./NewCaseForm";
 import OnboardingCaseModal from "./OnboardingCaseModal";
@@ -72,15 +72,12 @@ export default function OnboardingView({ initialFilter }) {
   }));
 
   return (
-    <div style={{ padding: 28, fontFamily: "var(--clg-font-body)", color: "var(--clg-text-body)", maxWidth: 1200, margin: "0 auto" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
-        <div>
-          <Eyebrow tone="brand">Recruiting</Eyebrow>
-          <h2 style={{ fontSize: "var(--clg-size-h4)", fontWeight: 700, marginTop: 4 }}>
-            {filtered.length} onboarding case{filtered.length === 1 ? "" : "s"}
-          </h2>
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+    <Page maxWidth={1200}>
+      <PageHeader
+        eyebrow="Recruiting"
+        title={<>{filtered.length} onboarding case{filtered.length === 1 ? "" : "s"}</>}
+        actions={<>
+<div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
           <div style={{ width: 160 }}>
             <Select options={STATUS_OPTIONS} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} />
           </div>
@@ -105,7 +102,8 @@ export default function OnboardingView({ initialFilter }) {
           ))}
           <Button size="sm" iconLeft={<Plus size={14} />} onClick={() => setShowNewCase(true)}>New case</Button>
         </div>
-      </div>
+        </>}
+      />
 
       {showNewCase && (
         <NewCaseForm onCancel={() => setShowNewCase(false)} onSaved={() => { setShowNewCase(false); reload(); }} />
@@ -155,6 +153,6 @@ export default function OnboardingView({ initialFilter }) {
       {selectedCaseId && (
         <OnboardingCaseModal caseId={selectedCaseId} onClose={() => setSelectedCaseId(null)} onCaseChanged={reload} />
       )}
-    </div>
+    </Page>
   );
 }

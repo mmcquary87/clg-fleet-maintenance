@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Gauge } from "lucide-react";
-import { Card, Badge, Eyebrow, Button } from "../ds";
+import { Card, Badge, Button, Page, PageHeader } from "../ds";
 import { MODULES, KPIS, APPROVED_TARGETS, FLEET_MILE_TARGETS } from "../lib/opsKpis";
 import { useFleetMpg } from "../hooks/useFleetMpg";
 import { useAlvysTripsReport } from "../hooks/useAlvysTripsReport";
@@ -375,19 +375,15 @@ export default function OperationsView() {
   }
 
   return (
-    <div style={{ padding: "28px", fontFamily: "var(--clg-font-body)", color: "var(--clg-text-body)", maxWidth: 1280, margin: "0 auto" }}>
-      <div style={{ marginBottom: 20, display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
-        <div>
-          <Eyebrow tone="brand">Operations Dashboard</Eyebrow>
-          <h2 style={{ fontSize: "var(--clg-size-h4)", fontWeight: 700, marginTop: 4, display: "flex", alignItems: "center", gap: 8 }}>
-            <Gauge size={20} /> Weekly operating scorecard
-          </h2>
-          <p style={{ fontSize: 12.5, color: "var(--clg-text-muted)", marginTop: 4, maxWidth: 640 }}>
-            {reportingCount} of {primaryKpis.length} primary KPIs reporting · {attentionCount} need attention
-            {loadsInRange != null ? ` · ${loadsInRange.toLocaleString()} loads in range` : ""}
-          </p>
-        </div>
-      </div>
+    <Page maxWidth={1280}>
+      <PageHeader
+        eyebrow="Operations Dashboard"
+        title="Weekly operating scorecard"
+        icon={<Gauge size={20} />}
+        lede={<>{reportingCount} of {primaryKpis.length} primary KPIs reporting · {attentionCount} need attention
+            {loadsInRange != null ? ` · ${loadsInRange.toLocaleString()} loads in range` : ""}</>}
+        ledeMaxWidth={640}
+      />
 
       <div style={{ marginBottom: 12 }}>
         <DateRangeFilter onChange={setRange} disableAllTime />
@@ -615,7 +611,7 @@ export default function OperationsView() {
           </Card>
         </div>
       </div>
-    </div>
+    </Page>
   );
 }
 
