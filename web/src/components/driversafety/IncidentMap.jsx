@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { Loader2 } from "lucide-react";
-import { Eyebrow, Select } from "../../ds";
+import { Eyebrow, Select, FilterChip } from "../../ds";
 import { useIncidentMapEvents } from "../../hooks/useIncidentMapEvents";
 
 // Matches StatusPill's TONES hues (not a new categorical palette), as
@@ -18,22 +18,6 @@ const TYPE_FILTERS = [
   { id: "safety", label: "Safety" },
   { id: "high", label: "High severity only" },
 ];
-
-function Chip({ active, onClick, children }) {
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        border: "none", cursor: "pointer", borderRadius: "var(--clg-radius-pill)",
-        padding: "6px 14px", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap",
-        background: active ? "var(--clg-navy)" : "var(--clg-surface-subtle)",
-        color: active ? "#fff" : "var(--clg-text-body)",
-      }}
-    >
-      {children}
-    </button>
-  );
-}
 
 export default function IncidentMap() {
   const { events, loading, error } = useIncidentMapEvents();
@@ -121,7 +105,7 @@ export default function IncidentMap() {
             />
           </div>
           {TYPE_FILTERS.map((f) => (
-            <Chip key={f.id} active={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</Chip>
+            <FilterChip key={f.id} active={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</FilterChip>
           ))}
         </div>
       </div>

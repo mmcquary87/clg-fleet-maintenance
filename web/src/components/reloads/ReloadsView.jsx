@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Loader2, AlertTriangle, Clock, TrendingDown, Search } from "lucide-react";
-import { Eyebrow, Alert, Badge, Input } from "../../ds";
+import { Eyebrow, Alert, Badge, Input, EmptyState } from "../../ds";
 import { useReloadGaps } from "../../hooks/useReloadGaps";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import UnitDrawer from "../shared/UnitDrawer";
@@ -54,11 +54,7 @@ function SectionHeader({ icon, title }) {
   );
 }
 
-function EmptyRow({ text }) {
-  return (
-    <div style={{ padding: "24px 20px", textAlign: "center", color: "var(--clg-text-muted)", fontSize: 13 }}>{text}</div>
-  );
-}
+const EmptyRow = ({ text }) => <EmptyState>{text}</EmptyState>;
 
 function matchesQuery(query, driverName, unitNumber) {
   if (!query.trim()) return true;

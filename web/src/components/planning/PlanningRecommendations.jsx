@@ -1,27 +1,11 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
-import { Eyebrow, StatusPill, Table, Button } from "../../ds";
+import { Eyebrow, StatusPill, Table, Button, FilterChip } from "../../ds";
 import { usePlanningRecommendations } from "../../hooks/usePlanningRecommendations";
 
 const STATUS_FILTERS = ["open", "accepted", "dismissed", "all"];
 const STATUS_LABEL = { open: "Open", accepted: "Accepted", dismissed: "Dismissed", all: "All" };
 const PRIORITY_TONE = { urgent: "red", high: "yellow", normal: "neutral", low: "neutral" };
-
-function Chip({ active, onClick, children }) {
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        border: "none", cursor: "pointer", borderRadius: "var(--clg-radius-pill)",
-        padding: "6px 14px", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap",
-        background: active ? "var(--clg-navy)" : "var(--clg-surface-subtle)",
-        color: active ? "#fff" : "var(--clg-text-body)",
-      }}
-    >
-      {children}
-    </button>
-  );
-}
 
 function fmtDateTime(d) {
   return d ? new Date(d).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—";
@@ -109,7 +93,7 @@ export default function PlanningRecommendations() {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 0 12px", flexWrap: "wrap", gap: 8 }}>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {STATUS_FILTERS.map((s) => (
-            <Chip key={s} active={statusFilter === s} onClick={() => setStatusFilter(s)}>{STATUS_LABEL[s]}</Chip>
+            <FilterChip key={s} active={statusFilter === s} onClick={() => setStatusFilter(s)}>{STATUS_LABEL[s]}</FilterChip>
           ))}
         </div>
       </div>

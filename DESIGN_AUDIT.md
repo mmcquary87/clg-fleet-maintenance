@@ -63,6 +63,7 @@ different wording. Worth one shared EmptyState / Loading component.
 ## Progress
 
 - 2026-12-09: **Phone shell done** (step 1). On phones the icon rail is replaced by a hamburger in the top bar that opens a labeled slide-over menu (44 px rows, scrim, Escape closes, page doesn't scroll behind it); the top bar shows just the page title and "New work order" becomes a 44 px icon button. Desktop unchanged. Pages now get the full phone width, which alone removes ~64 px of the horizontal overflow; the wide tables/toolbars on the 11 other screens are still to fix (step 4).
+- 2026-12-09: **Shared pieces, batch 1** (step 2). New in `ds/`: `FilterChip` (replaces 5 identical local `Chip` copies; 26 px on desktop as before, 40 px on phones), `SectionCard` (titled card with item count; replaces 2 identical copies in the inspection forms), `EmptyState` (Dispatch screens + Reloads). Still to do: stat/KPI tiles (5 variants — they differ, need a decision), `PageHeader`, tables, the remaining ~190 raw `<button>`s, and the Insurance `Chip` (a different thing: a mono tag).
 
 ## Recommended order of work
 

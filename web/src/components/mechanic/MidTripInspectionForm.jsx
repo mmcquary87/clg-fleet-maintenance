@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft, Loader2 } from "lucide-react";
-import { Card, Field, Input, Select, Button, Alert } from "../../ds";
+import { Card, Field, Input, Select, Button, Alert, SectionCard } from "../../ds";
 import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../hooks/useAuth";
 import { useProfile } from "../../hooks/useProfile";
@@ -46,18 +46,6 @@ function pillStyle(active, tone) {
     borderRadius: "var(--clg-radius-sm)", padding: "6px 12px", fontSize: 12, fontWeight: 700,
     cursor: "pointer", flexShrink: 0,
   };
-}
-
-function SectionCard({ title, count, children, style }) {
-  return (
-    <Card style={{ marginBottom: 16, ...style }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 10 }}>
-        <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-brand)" }}>{title}</div>
-        {count != null && <div style={{ fontSize: 11.5, color: "var(--clg-text-muted)" }}>{count} item{count === 1 ? "" : "s"}</div>}
-      </div>
-      {children}
-    </Card>
-  );
 }
 
 // Generic checklist row -- works for both the tractor's OK/Fail rows and

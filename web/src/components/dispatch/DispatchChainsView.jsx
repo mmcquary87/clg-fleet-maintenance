@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Check, Copy, Hammer, Phone, X } from "lucide-react";
-import { Alert, Button, Card, StatusPill, Table } from "../../ds";
+import { Alert, Button, Card, StatusPill, Table, FilterChip, EmptyState } from "../../ds";
 import { useDispatchChains } from "../../hooks/useDispatchChains";
-import { Chip, Loading, PageShell, LoadError, fmtET } from "./dispatchShared";
+import { Loading, PageShell, LoadError, fmtET } from "./dispatchShared";
 
 const TIER_TONE = { Flex: "green", Normal: "neutral", Tight: "yellow" };
 const STATUS_TONE = { proposed: "yellow", accepted: "green", rejected: "neutral", superseded: "pending" };
@@ -185,15 +185,15 @@ export default function DispatchChainsView() {
       {run && (
         <>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", padding: "18px 0 4px" }}>
-            <Chip active={filter === "proposed"} onClick={() => setFilter("proposed")}>Needs a decision ({count("proposed")})</Chip>
-            <Chip active={filter === "accepted"} onClick={() => setFilter("accepted")}>Accepted ({count("accepted")})</Chip>
-            <Chip active={filter === "rejected"} onClick={() => setFilter("rejected")}>Rejected ({count("rejected")})</Chip>
+            <FilterChip active={filter === "proposed"} onClick={() => setFilter("proposed")}>Needs a decision ({count("proposed")})</FilterChip>
+            <FilterChip active={filter === "accepted"} onClick={() => setFilter("accepted")}>Accepted ({count("accepted")})</FilterChip>
+            <FilterChip active={filter === "rejected"} onClick={() => setFilter("rejected")}>Rejected ({count("rejected")})</FilterChip>
           </div>
 
           {shown.length === 0 && !error ? (
-            <div style={{ padding: 24, color: "var(--clg-text-muted)", fontSize: 13 }}>
+            <EmptyState padding={24}>
               {filter === "proposed" ? "Nothing waiting on a decision." : `No ${filter} chains.`}
-            </div>
+            </EmptyState>
           ) : shown.map((p) => <ProposalCard key={p.id} p={p} onDecide={onDecide} busy={busy} />)}
 
           {filter === "proposed" && gaps.length > 0 && (

@@ -11,3 +11,6 @@ export { default as Divider } from "./Divider";
 export { default as Eyebrow } from "./Eyebrow";
 export { default as Table } from "./Table";
 export { default as Toggle } from "./Toggle";
+export { default as FilterChip } from "./FilterChip";
+export { default as SectionCard } from "./SectionCard";
+export { default as EmptyState } from "./EmptyState";

@@ -1,22 +1,6 @@
 import { Loader2 } from "lucide-react";
 import { Alert } from "../../ds";
 
-export function Chip({ active, onClick, children }) {
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        border: "none", cursor: "pointer", borderRadius: "var(--clg-radius-pill)",
-        padding: "6px 14px", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap",
-        background: active ? "var(--clg-navy)" : "var(--clg-surface-subtle)",
-        color: active ? "#fff" : "var(--clg-text-body)",
-      }}
-    >
-      {children}
-    </button>
-  );
-}
-
 export function Loading({ label }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "40px 0", justifyContent: "center", color: "var(--clg-cool)" }}>
