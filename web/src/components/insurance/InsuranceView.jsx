@@ -297,7 +297,7 @@ export default function InsuranceView({ onGoToUnits }) {
             the same source the Spend page's cost per mile runs on.
           </p>
         </div>
-        <div style={{ display: "flex", gap: 9, flexShrink: 0 }}>
+        <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
           <Button variant="outline" size="sm" iconLeft={<Download size={14} />} onClick={handleExport} disabled={exportBusy || !canFile}>
             Export filing
           </Button>
