@@ -14,6 +14,8 @@
 // Scoring (weights live in dispatch_rules): +gap fill, +past LBT, +revenue per total mile over the floor,
 // -deadhead, -Alabama, -Mendez/AJC late risk (ETA outside 8am-2pm), -TN->South FL while Louisville is
 // short. Not scored (no data yet): loaded-trailer bonus, Palatka/Owasso FIFO, DHL early-load.
+// Fleets: flatbed-fleet drivers are only chained onto flatbed freight and van drivers never are (see rules
+// fleet.flatbed_names / fleet.flatbed_pickups).
 // Crossville: times are never changed -- a load is only chained if the SET appointment can be met.
 // Drivers are chained in rank order (Flex first); the first driver to take a load keeps it (the skill's
 // "next-best option" conflict rule is not implemented yet).
@@ -67,7 +69,7 @@ Deno.serve(async (req) => {
     }
 
     // ---- inputs
-    const { data: rulesRows, error: rulesErr } = await admin.from("dispatch_rules").select("key, value_num");
+    const { data: rulesRows, error: rulesErr } = await admin.from("dispatch_rules").select("key, value_num, value_text");
     if (rulesErr) throw rulesErr;
     const rule = (k: string, d: number) => { const v = rulesRows?.find((r) => r.key === k)?.value_num; return v === null || v === undefined ? d : Number(v); };
     const speed = rule("planning_speed_mph", 55), roadFactor = rule("road_distance_factor", 1.2);
@@ -75,6 +77,12 @@ Deno.serve(async (req) => {
     const savings = rule("replan_min_savings_miles", 75), windowDays = rule("planning_window_days", 7), staleDays = rule("stale_open_load_days", 14);
     const wGap = rule("chain_weight_gap", 30), wLbt = rule("chain_weight_past_lbt", 25), wAl = rule("chain_weight_alabama", -20), wMendez = rule("chain_weight_mendez_late", -15);
     const wSouthFl = rule("chain_weight_tn_south_fl", -15), revFloor = rule("chain_rev_floor_per_mile", 2), dhPenalty = rule("chain_deadhead_penalty_per_10mi", 1);
+    // Fleets: drivers in a flatbed fleet only run flatbed freight (loads picking up at a flatbed place, e.g.
+    // Hosford, FL) and van drivers never do. Both lists are rules (fleet.flatbed_names / fleet.flatbed_pickups).
+    const ruleText = (k: string) => String(rulesRows?.find((r) => r.key === k)?.value_text ?? "");
+    const flatFleets = new Set(ruleText("fleet.flatbed_names").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean));
+    const flatPickups = new Set(ruleText("fleet.flatbed_pickups").split(";").map((x) => x.trim().toLowerCase()).filter(Boolean));
+    const isFlatLoad = (city?: string | null, st?: string | null) => !!city && flatPickups.has(`${city}, ${st ?? ""}`.trim().toLowerCase());
     const now = Date.now();
 
     const { data: drivers, error: dErr } = await admin.from("dispatch_driver_capacity_v").select("*").order("rank_order");
@@ -117,6 +125,7 @@ Deno.serve(async (req) => {
       let hoursLeft = Number(d.hours_at_empty);
       let milesLeft = Number(d.usable_miles);
       let emptyPoint: string = d.empty_point;
+      const driverFlat = flatFleets.has(String(d.fleet_name ?? "").trim().toLowerCase());
 
       // Loads this driver already holds that haven't been picked up (their next planned moves): start after the last one.
       // (The driver's CURRENT load is already folded into their empty point/time, so it isn't counted again.)
@@ -139,6 +148,7 @@ Deno.serve(async (req) => {
         let best: any = null;
         for (const c of loads) {
           if (taken.has(c.load_number)) continue;
+          if (isFlatLoad(c.pickup_city, c.pickup_state) !== driverFlat) continue; // flatbed freight <-> flatbed drivers only
           const dh = hav(lat, lng, Number(c.pickup_lat), Number(c.pickup_lng)) * roadFactor;
           if (dh > maxDeadhead) continue;
           const hasDel = c.delivery_lat !== null && c.delivery_lng !== null;
