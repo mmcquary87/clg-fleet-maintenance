@@ -19,11 +19,12 @@ library; CLG Transportation only.
 | Drivers tab | `dispatch_driver_capacity_v` → Dispatch → Drivers (tier, empty point/time, hrs at empty, usable miles, radius, flags) |
 | Pressure tab | `dispatch_market_pressure_v` + `dispatch_markets` → Dispatch → Pressure (watch-list markets; other markets behind a toggle) |
 | Board cleanup tab | `dispatch_board_hygiene_v` → Dispatch → Board cleanup (scorecard risk, :01 times, 23:59 appointments, stacked loads) |
+| Chains tab (**record-only**) | `dispatch-build-chains` edge function → `chain_runs` / `chain_proposals` / `chain_proposal_legs` → Dispatch → Chains. One card per driver: next 2–4 loads (lane, times, deadhead, loaded miles, revenue, hours left, why), totals, $/mi, where the chain ends and the gap lane. **Accept / Reject only record the decision in CLG OS** — nothing is written to Alvys; "Copy for Alvys" gives the text to key in by hand. Rebuilding supersedes anything still waiting; accepted chains are kept and their loads/drivers stay out of the next run. Dispatched loads are only offered to another driver when it saves ≥ `replan_min_savings_miles` of deadhead, labeled "already dispatched — call the driver". |
 | Teams alerts | `dispatch-teams-alerts` edge function + hourly cron; **sends nothing until the `TEAMS_WEBHOOK_URL` secret is set** |
 
 **Which loads a driver can be planned onto:** Open (a new assignment), Covered (yellow — driver not told, free to swap) and Dispatched-but-not-picked-up (blue — driver already told, re-plan needs a call). Anything picked up (In Transit, Delivered, Invoiced, Completed, Paid) is never offered. Pressure's *need* counts Open loads only (per the market-pressure method); *Could re-plan* shows the covered/dispatched loads alongside.
 
-All views are read-only. Samsara hours (`unit_hos_status`) and the 15-minute Alvys trip refresh already existed;
+All views are read-only except Chains, which saves your Accept/Reject decision (and nothing else). Samsara hours (`unit_hos_status`) and the 15-minute Alvys trip refresh already existed;
 the open-loads sync runs every 30 minutes (staggered).
 
 ## Assumptions made (editable in Rules, flagged "Proposed")
@@ -35,9 +36,10 @@ approved home-time data feeds in yet (`planned_home_time` is empty), so no drive
 
 ## Not built yet
 
-- Phase 3: Chains tab (accept → yellow write-back), Trailers & splits (needs the DHL trailer-report email rule).
+- Chains: write-back of an accepted chain to Alvys as yellow assignments (needs the narrow write key + a Rules switch); editing a chain (today: reject and rebuild); the skill's "next-best option" conflict rule; loaded-trailer bonus, Palatka/Owasso first-in-first-out and DHL early-load scoring (no data feed yet). Revenue shows "rate n/a" where Alvys has no customer rate on the load.
+- Phase 3: Trailers & splits (needs the DHL trailer-report email rule).
 - Phase 4: Sourcing (Claude drafts partner emails), Replan.
 - Write-back to Alvys (yellow assignments, Important flag, original-LBT field) — needs confirmed Alvys write access.
 - Board cleanup: proposed open→covered time changes, split check-call gaps, facility watch-outs (Mendez, St. Mary's, DHL early-load).
-- Pressure: Louisville yard trailer count; Alabama/Mendez scoring needs chains.
+- Pressure: Louisville yard trailer count.
 - Back-filling `original_lbt` for existing loads from the hourly Alvys backup sheet (history since 2026-08-26).

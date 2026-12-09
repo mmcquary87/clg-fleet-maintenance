@@ -18,6 +18,7 @@ import AccountabilityView from "./components/accountability/AccountabilityView";
 import PlanningRecommendations from "./components/planning/PlanningRecommendations";
 import DispatchDriversView from "./components/dispatch/DispatchDriversView";
 import DispatchPressureView from "./components/dispatch/DispatchPressureView";
+import DispatchChainsView from "./components/dispatch/DispatchChainsView";
 import DispatchCleanupView from "./components/dispatch/DispatchCleanupView";
 import DispatchRulesView from "./components/dispatch/DispatchRulesView";
 import TrackingView from "./components/tracking/TrackingView";
@@ -63,6 +64,7 @@ const PAGE_META = {
   planningRecommendations: { group: "Planning", page: "Recommendations" },
   dispatchDrivers: { group: "Dispatch", page: "Drivers" },
   dispatchPressure: { group: "Dispatch", page: "Pressure" },
+  dispatchChains: { group: "Dispatch", page: "Chains" },
   dispatchCleanup: { group: "Dispatch", page: "Board cleanup" },
   dispatchRules: { group: "Dispatch", page: "Rules" },
   mechanic: { group: "Shop", page: "Mechanic queue" },
@@ -224,6 +226,7 @@ export default function Dashboard({ session }) {
           {effectiveTab === "planningRecommendations" && !isMechanic && <PlanningRecommendations />}
           {effectiveTab === "dispatchDrivers" && canUseDispatch && <DispatchDriversView />}
           {effectiveTab === "dispatchPressure" && canUseDispatch && <DispatchPressureView />}
+          {effectiveTab === "dispatchChains" && canUseDispatch && <DispatchChainsView />}
           {effectiveTab === "dispatchCleanup" && canUseDispatch && <DispatchCleanupView />}
           {effectiveTab === "dispatchRules" && canUseDispatch && <DispatchRulesView isAdmin={isAdmin} />}
           {effectiveTab === "mechanic" && canUseMechanicQueue && <MechanicView />}
