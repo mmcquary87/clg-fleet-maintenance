@@ -50,9 +50,10 @@ export function useDispatchChains() {
   useEffect(() => { load(); }, [load]);
 
   // Returns an error message or null.
-  const build = async () => {
+  // options.includeCapLog: also consider CapLog freight as a connecting load (hidden everywhere else).
+  const build = async (options = {}) => {
     setBuilding(true);
-    const { data, error: fnErr } = await supabase.functions.invoke("dispatch-build-chains", { body: {} });
+    const { data, error: fnErr } = await supabase.functions.invoke("dispatch-build-chains", { body: { includeCapLog: options.includeCapLog === true } });
     setBuilding(false);
     if (fnErr) {
       let msg = fnErr.message;

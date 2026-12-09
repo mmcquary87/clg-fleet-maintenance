@@ -20,6 +20,11 @@
 // Drivers are chained in rank order (Flex first); the first driver to take a load keeps it (the skill's
 // "next-best option" conflict rule is not implemented yet).
 //
+// Chains a planner already ACCEPTED are kept: their loads and drivers stay out of later runs.
+// CapLog freight (customers on excluded_customers) is not CLG's to move and is hidden everywhere else. It is only
+// considered when the request asks for it ({ includeCapLog: true }), and then only as a CONNECTING load: after
+// at least one CLG leg, at most one per chain, never scored as a gap fill, and tagged is_connector on the leg.
+//
 // Caller must be signed in as dispatcher / operations / admin (or use the service role).
 
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -69,6 +74,8 @@ Deno.serve(async (req) => {
     }
 
     // ---- inputs
+    const reqBody = await req.json().catch(() => ({}));
+    const includeCapLog = reqBody?.includeCapLog === true;
     const { data: rulesRows, error: rulesErr } = await admin.from("dispatch_rules").select("key, value_num, value_text");
     if (rulesErr) throw rulesErr;
     const rule = (k: string, d: number) => { const v = rulesRows?.find((r) => r.key === k)?.value_num; return v === null || v === undefined ? d : Number(v); };
@@ -87,7 +94,7 @@ Deno.serve(async (req) => {
 
     const { data: drivers, error: dErr } = await admin.from("dispatch_driver_capacity_v").select("*").order("rank_order");
     if (dErr) throw dErr;
-    const { data: loadsRaw, error: lErr } = await admin.from("dispatch_load_facts_v").select("*").is("picked_up_at", null);
+    const { data: loadsRaw, error: lErr } = await admin.from(includeCapLog ? "dispatch_load_facts_all_v" : "dispatch_load_facts_v").select("*").is("picked_up_at", null);
     if (lErr) throw lErr;
     const { data: pressure } = await admin.from("dispatch_market_pressure_v").select("market, day, gap, is_watch");
     const { data: markets } = await admin.from("dispatch_markets").select("name, city, state");
@@ -143,12 +150,14 @@ Deno.serve(async (req) => {
       if (hoursLeft <= 0 || milesLeft <= 0) continue;
 
       const legs: any[] = [];
+      let usedConnector = false;
       let wall = "No more fitting loads";
       while (legs.length < maxLegs) {
         let best: any = null;
         for (const c of loads) {
           if (taken.has(c.load_number)) continue;
           if (isFlatLoad(c.pickup_city, c.pickup_state) !== driverFlat) continue; // flatbed freight <-> flatbed drivers only
+          if (c.is_caplog && (legs.length === 0 || usedConnector)) continue; // CapLog freight only connects CLG loads, once per chain
           const dh = hav(lat, lng, Number(c.pickup_lat), Number(c.pickup_lng)) * roadFactor;
           if (dh > maxDeadhead) continue;
           const hasDel = c.delivery_lat !== null && c.delivery_lng !== null;
@@ -179,8 +188,9 @@ Deno.serve(async (req) => {
           const rpm = total > 0 ? revenue / total : 0;
           let score = 0; const why: string[] = [];
           const mkt = marketOf(c.pickup_city, c.pickup_state);
-          if (mkt && gapKey.has(`${mkt}|${etDay(Math.max(ts(c.pickup_at)!, now))}`)) { score += wGap; why.push(`fills a ${mkt} gap`); }
-          if ((ts(c.lbt) ?? Infinity) < now) { score += wLbt; why.push("past original LBT"); }
+          if (c.is_caplog) why.push("CapLog connecting load");
+          if (!c.is_caplog && mkt && gapKey.has(`${mkt}|${etDay(Math.max(ts(c.pickup_at)!, now))}`)) { score += wGap; why.push(`fills a ${mkt} gap`); }
+          if (!c.is_caplog && (ts(c.lbt) ?? Infinity) < now) { score += wLbt; why.push("past original LBT"); }
           const revPts = Math.max(0, Math.floor((rpm - revFloor) / 0.5)) * 10;
           if (revPts > 0) { score += revPts; why.push(`$${rpm.toFixed(2)}/mi`); }
           const dhPts = (dh / 10) * dhPenalty; score -= dhPts;
@@ -193,6 +203,7 @@ Deno.serve(async (req) => {
         }
         if (!best) break;
         taken.add(best.c.load_number);
+        if (best.c.is_caplog) usedConnector = true;
         hoursLeft -= best.total / speed; milesLeft -= best.total;
         t = best.deliverAt;
         lat = best.c.delivery_lat !== null ? Number(best.c.delivery_lat) : Number(best.c.pickup_lat);
@@ -204,6 +215,7 @@ Deno.serve(async (req) => {
           deadhead_miles: Math.round(best.dh), loaded_miles: Math.round(best.loaded), revenue: Math.round(best.revenue),
           score: Math.round(best.score), why: best.why.join(" · "), load_status: best.c.status,
           replan_from_driver: best.replanFrom, hours_left: Math.round(hoursLeft * 10) / 10,
+          is_connector: !!best.c.is_caplog,
         });
         if (legs.length >= maxLegs) wall = "Chain length reached";
         if (milesLeft < 100) { wall = "Out of hours"; break; }
@@ -237,7 +249,7 @@ Deno.serve(async (req) => {
     const gapLanes = proposals.filter((x) => x.p.gap_lane).length;
     const { data: run, error: runErr } = await admin.from("chain_runs").insert({
       run_by: runBy, drivers_chained: proposals.filter((x) => x.legs.length > 0).length, loads_used: loadsUsed, gap_lanes: gapLanes,
-      params: { speed, roadFactor, maxDeadhead, maxLegs, savings, candidateLoads: loads.length, drivers: eligibleDrivers.length },
+      params: { speed, roadFactor, maxDeadhead, maxLegs, savings, includeCapLog, candidateLoads: loads.length, drivers: eligibleDrivers.length },
     }).select("id").single();
     if (runErr) throw runErr;
     await admin.from("chain_proposals").update({ status: "superseded" }).eq("status", "proposed");
@@ -251,7 +263,7 @@ Deno.serve(async (req) => {
         if (legErr) throw legErr;
       }
     }
-    return json({ runId: run.id, driversChained: proposals.filter((x) => x.legs.length > 0).length, loadsUsed, gapLanes, candidateLoads: loads.length });
+    return json({ runId: run.id, driversChained: proposals.filter((x) => x.legs.length > 0).length, loadsUsed, gapLanes, candidateLoads: loads.length, includeCapLog, capLogCandidates: loads.filter((l: any) => l.is_caplog).length, capLogLegs: proposals.reduce((n, x) => n + x.legs.filter((l: any) => l.is_connector).length, 0) });
   } catch (err) {
     const message = err instanceof Error ? err.message : (err && typeof err === "object" && "message" in err) ? String((err as { message: unknown }).message) : JSON.stringify(err);
     return json({ error: message }, 500);
