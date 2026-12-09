@@ -154,11 +154,18 @@ Deno.serve(async (req) => {
     for (const t of [...pickedUp, ...delivered]) byId.set(t.Id, t);
 
     const milesByUnitId = new Map<string, number>();
+    // Revenue and loaded miles over the SAME trips as the total miles (same unit match, same window), so
+    // Revenue / Mile and Cost / Mile are measured on one basis. Revenue = trip value, as the Operations
+    // dashboard's revenue figures use.
+    let totalRevenue = 0, loadedMilesAll = 0, revenueTrips = 0;
     for (const t of byId.values()) {
       const unit = unitByAssetId.get(t.Truck?.Id);
       if (!unit) continue;
       const miles = t.TotalMileage?.Distance?.Value ?? 0;
       milesByUnitId.set(unit.id, (milesByUnitId.get(unit.id) ?? 0) + miles);
+      totalRevenue += t.TripValue?.Amount ?? 0;
+      loadedMilesAll += t.LoadedMileage?.Distance?.Value ?? 0;
+      revenueTrips += 1;
     }
 
     const perUnit: { unitId: string; unitNumber: string; miles: number }[] = [];
@@ -176,6 +183,9 @@ Deno.serve(async (req) => {
 
     return new Response(JSON.stringify({
       totalMiles: Math.round(totalMiles),
+      totalRevenue: Math.round(totalRevenue),
+      loadedMiles: Math.round(loadedMilesAll),
+      tripCount: revenueTrips,
       perUnit,
       unitsWithAlvys: units.length,
       // matchedButNoData: trucks with an alvys_asset_id but zero
