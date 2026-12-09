@@ -2,7 +2,7 @@ import { useState } from "react";
 import {
   LayoutGrid, MapPin, RefreshCw, BarChart3, ClipboardList, CircleDollarSign, Truck, Briefcase, User, Wrench,
   Settings, LogOut, ChevronsLeft, ChevronsRight, Shield, ShieldAlert, ClipboardCheck, UserPlus, FileCheck2, Home, Megaphone, ListChecks,
-  Building2, Contact, Gavel, CalendarClock, Mail, Route,
+  Building2, Contact, Gavel, CalendarClock, Mail, Route, Users, Gauge, Eraser, SlidersHorizontal,
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useIsMobile } from "../hooks/useIsMobile";
@@ -66,6 +66,18 @@ const NAV_GROUPS = [
       { id: "planningRecommendations", label: "Recommendations", Icon: Route },
     ],
   },
+  // Dispatch planning module (spec: "CLG OS -- Dispatch Planning Module Spec", phase 1/2): read-only
+  // decision-support screens for planners. Only shown to dispatchers / operations / admins
+  // (canUseDispatch) -- the data views behind them return nothing for anyone else.
+  {
+    id: "dispatch", label: "Dispatch",
+    items: [
+      { id: "dispatchDrivers", label: "Drivers", Icon: Users },
+      { id: "dispatchPressure", label: "Pressure", Icon: Gauge },
+      { id: "dispatchCleanup", label: "Board cleanup", Icon: Eraser },
+      { id: "dispatchRules", label: "Rules", Icon: SlidersHorizontal },
+    ],
+  },
 ];
 
 // A driver account's entire nav -- just its own self-service page, same
@@ -107,7 +119,7 @@ function iconButtonStyle() {
   };
 }
 
-export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin, isMechanic, isRecruiter, isDriver, email, displayName }) {
+export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin, isMechanic, isRecruiter, isDriver, canUseDispatch, email, displayName }) {
   const [collapsedPreference, setCollapsedPreference] = useState(() => {
     try { return localStorage.getItem(COLLAPSE_STORAGE_KEY) === "1"; } catch { return false; }
   });
@@ -133,13 +145,14 @@ export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin,
   // compliance -- filtered out of the group here rather than just hiding
   // the page content, so the nav link itself doesn't lead to a blank page.
   // The Receipt Inbox (billing/AP review) gets the same treatment.
+  const navGroups = canUseDispatch ? NAV_GROUPS : NAV_GROUPS.filter((g) => g.id !== "dispatch");
   const baseGroups = isMechanic
-    ? NAV_GROUPS.filter((g) => g.id !== "planning").map((g) => {
+    ? navGroups.filter((g) => g.id !== "planning").map((g) => {
         if (g.id === "fleet") return { ...g, items: g.items.filter((i) => i.id !== "insurance") };
         if (g.id === "work") return { ...g, items: g.items.filter((i) => i.id !== "receiptInbox") };
         return g;
       })
-    : NAV_GROUPS;
+    : navGroups;
 
   const withMechanic = canUseMechanicQueue
     ? [...baseGroups, { id: "mechanic", label: "Shop", items: [{ id: "mechanic", label: "Mechanic queue", Icon: Wrench }] }]

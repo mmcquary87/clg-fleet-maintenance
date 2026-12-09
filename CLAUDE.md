@@ -46,6 +46,8 @@ traditionally-hosted server/API layer.
 - `SPEC.md`, `SETUP.md`, `DESIGN_QUEUE.md` — build history / setup notes /
   UI polish backlog, in that order of "how much has changed since this was
   written."
+- `DISPATCH.md` — status of the Dispatch Planning module (Dispatch nav group: Drivers, Pressure,
+  Board cleanup, Rules): what's built, assumptions, what's still to do.
 - `RECRUITING.md` — the Owner-Operator Recruiting subsystem's handover doc
   (program terms, lead segments, data model, build order, guardrails). Being
   built module-by-module per its own section 7; check it before assuming
