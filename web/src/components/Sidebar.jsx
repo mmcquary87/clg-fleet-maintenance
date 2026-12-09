@@ -297,11 +297,11 @@ export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin,
             </div>
           )}
           {isAdmin && (
-            <button onClick={() => onNavigate("settings")} title="Settings" style={iconButtonStyle()}>
+            <button onClick={() => onNavigate("settings")} title="Settings" style={isMobile ? { ...iconButtonStyle(), padding: 12 } : iconButtonStyle()}>
               <Settings size={14} />
             </button>
           )}
-          <button onClick={() => supabase.auth.signOut()} title="Sign out" style={iconButtonStyle()}>
+          <button onClick={() => supabase.auth.signOut()} title="Sign out" style={isMobile ? { ...iconButtonStyle(), padding: 12 } : iconButtonStyle()}>
             <LogOut size={14} />
           </button>
         </div>
