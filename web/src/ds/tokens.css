@@ -166,3 +166,12 @@ h1, h2, h3, h4, h5, h6 {
   line-height: var(--clg-leading-heading);
 }
 :focus-visible { outline: none; box-shadow: var(--clg-focus-ring); }
+
+/* ---- Component helpers (ds/*.jsx) ------------------------------------------------------------
+   Inline styles can't express media queries, so anything that must change on phones lives here.
+   Phone = the same 720px breakpoint useIsMobile() uses. */
+.clg-filter-chip { display: inline-flex; align-items: center; }
+@media (max-width: 720px) {
+  /* Dense chip rows: 40px tall (44px would turn a 3-row filter bar into a wall). */
+  .clg-filter-chip { min-height: 40px; }
+}

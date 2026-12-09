@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
-import { Eyebrow, StatBlock, Table } from "../../ds";
+import { Eyebrow, StatBlock, Table, FilterChip } from "../../ds";
 import { useDriverSafety } from "../../hooks/useDriverSafety";
 import { useFleetScoreHistory } from "../../hooks/useFleetScoreHistory";
 import IncidentMap from "./IncidentMap";
@@ -46,22 +46,6 @@ function ledeSentence(totals) {
     sentence += ` ${totals.biggestLossCategory} cost the fleet the most points.`;
   }
   return sentence;
-}
-
-function Chip({ active, onClick, children }) {
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        border: "none", cursor: "pointer", borderRadius: "var(--clg-radius-pill)",
-        padding: "6px 14px", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap",
-        background: active ? "var(--clg-navy)" : "var(--clg-surface-subtle)",
-        color: active ? "#fff" : "var(--clg-text-body)",
-      }}
-    >
-      {children}
-    </button>
-  );
 }
 
 function RankingsBarChart({ ranked, fleetAverage }) {
@@ -232,9 +216,9 @@ function RankingsTable({ ranked, range }) {
         <Eyebrow>Ranked · lowest score first · click a driver for their point breakdown</Eyebrow>
         <div style={{ display: "flex", gap: 6 }}>
           {BAND_FILTERS.map((b) => (
-            <Chip key={b} active={bandFilter === b} onClick={() => setBandFilter(b)}>
+            <FilterChip key={b} active={bandFilter === b} onClick={() => setBandFilter(b)}>
               {b === "all" ? "All" : BAND_LABEL[b]}
-            </Chip>
+            </FilterChip>
           ))}
         </div>
       </div>

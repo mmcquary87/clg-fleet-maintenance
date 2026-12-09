@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { StatusPill, Table } from "../../ds";
+import { StatusPill, Table, FilterChip, EmptyState } from "../../ds";
 import { useDispatchDrivers, useDispatchRules } from "../../hooks/useDispatch";
-import { Chip, Loading, PageShell, LoadError, fmtET } from "./dispatchShared";
+import { Loading, PageShell, LoadError, fmtET } from "./dispatchShared";
 
 const TIER_TONE = { Flex: "green", Normal: "neutral", Tight: "yellow", Unknown: "pending" };
 const TIERS = ["Flex", "Normal", "Tight", "Unknown"];
@@ -99,14 +99,14 @@ export default function DispatchDriversView() {
       </div>
 
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", padding: "16px 0 12px" }}>
-        <Chip active={tier === "all"} onClick={() => setTier("all")}>All ({rows.length})</Chip>
+        <FilterChip active={tier === "all"} onClick={() => setTier("all")}>All ({rows.length})</FilterChip>
         {TIERS.map((t) => (
-          <Chip key={t} active={tier === t} onClick={() => setTier(t)}>{t} ({rows.filter((r) => r.tier === t).length})</Chip>
+          <FilterChip key={t} active={tier === t} onClick={() => setTier(t)}>{t} ({rows.filter((r) => r.tier === t).length})</FilterChip>
         ))}
       </div>
 
       {rows.length === 0 && !error ? (
-        <div style={{ padding: 24, color: "var(--clg-text-muted)", fontSize: 13 }}>No drivers to rank.</div>
+        <EmptyState padding={24}>No drivers to rank.</EmptyState>
       ) : (
         <div style={{ overflowX: "auto" }}><Table columns={COLUMNS} rows={tableRows} /></div>
       )}

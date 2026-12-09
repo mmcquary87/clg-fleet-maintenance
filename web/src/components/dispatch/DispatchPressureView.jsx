@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { StatusPill, Table } from "../../ds";
+import { StatusPill, Table, FilterChip, EmptyState } from "../../ds";
 import { useDispatchPressure } from "../../hooks/useDispatch";
-import { Chip, Loading, PageShell, LoadError, fmtET, fmtDay } from "./dispatchShared";
+import { Loading, PageShell, LoadError, fmtET, fmtDay } from "./dispatchShared";
 
 // Dispatch > Pressure: where the fleet is short of trucks, by market and day. Worst heat first.
 // Read-only: flagging loads Important in Alvys is a later phase (needs a confirmed write path).
@@ -65,12 +65,12 @@ export default function DispatchPressureView() {
       <div style={{ marginTop: 14, fontSize: 14, fontWeight: 600, color: "var(--clg-navy)" }}>{lede}</div>
 
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", padding: "16px 0 12px" }}>
-        <Chip active={!showOther} onClick={() => setShowOther(false)}>Watch list ({watch.length})</Chip>
-        <Chip active={showOther} onClick={() => setShowOther(true)}>Include other markets ({other.length})</Chip>
+        <FilterChip active={!showOther} onClick={() => setShowOther(false)}>Watch list ({watch.length})</FilterChip>
+        <FilterChip active={showOther} onClick={() => setShowOther(true)}>Include other markets ({other.length})</FilterChip>
       </div>
 
       {shown.length === 0 && !error ? (
-        <div style={{ padding: 24, color: "var(--clg-text-muted)", fontSize: 13 }}>No open loads to cover in the planning window.</div>
+        <EmptyState padding={24}>No open loads to cover in the planning window.</EmptyState>
       ) : (
         <div style={{ overflowX: "auto" }}><Table columns={columns} rows={tableRows} /></div>
       )}
