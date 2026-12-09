@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Plus, Loader2, Search, Gauge } from "lucide-react";
-import { Button, Badge, Eyebrow, Alert, Input } from "../../ds";
+import { Button, Badge, Alert, Input, Page, PageHeader } from "../../ds";
 import { useUnits } from "../../hooks/useUnits";
 import { useUnitActivity } from "../../hooks/useUnitActivity";
 import { useUnitFaults } from "../../hooks/useUnitFaults";
@@ -286,13 +286,12 @@ export default function UnitsView({ canViewAssetLifecycle }) {
   }
 
   return (
-    <div style={{ padding: "28px", fontFamily: "var(--clg-font-body)", color: "var(--clg-text-body)", maxWidth: 1400, margin: "0 auto" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
-        <div>
-          <Eyebrow tone="brand">Units</Eyebrow>
-          <h2 style={{ fontSize: "var(--clg-size-h4)", fontWeight: 700, marginTop: 4 }}>{truckCount + trailerCount} active units</h2>
-        </div>
-        <div style={{ display: "flex", gap: 10, alignItems: "center", width: isMobile ? "100%" : "auto", flexWrap: "wrap" }}>
+    <Page maxWidth={1400}>
+      <PageHeader
+        eyebrow="Units"
+        title={<>{truckCount + trailerCount} active units</>}
+        actions={<>
+<div style={{ display: "flex", gap: 10, alignItems: "center", width: isMobile ? "100%" : "auto", flexWrap: "wrap" }}>
           <div style={{ position: "relative", flex: isMobile ? "1 1 100%" : "none", width: isMobile ? "auto" : 220 }}>
             <Search size={14} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--clg-cool)" }} />
             <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Unit, VIN, plate…" style={{ paddingLeft: 30, fontSize: isMobile ? 16 : undefined }} />
@@ -300,7 +299,8 @@ export default function UnitsView({ canViewAssetLifecycle }) {
           <Button variant="outline" size="sm" iconLeft={<Gauge size={16} />} onClick={() => setShowPmBulkEditor(true)}>Edit PM intervals</Button>
           <Button size="sm" iconLeft={<Plus size={16} />} onClick={() => setShowForm(true)}>New unit</Button>
         </div>
-      </div>
+        </>}
+      />
 
       {showForm && <UnitForm onCancel={() => setShowForm(false)} onSaved={() => { setShowForm(false); reload(); }} />}
       {showPmBulkEditor && <BulkPmIntervalEditor onClose={() => { setShowPmBulkEditor(false); reload(); }} />}
@@ -435,6 +435,6 @@ export default function UnitsView({ canViewAssetLifecycle }) {
         </div>
       )}
 
-    </div>
+    </Page>
   );
 }

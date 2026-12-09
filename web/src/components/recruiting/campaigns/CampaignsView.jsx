@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Loader2, Plus, Megaphone } from "lucide-react";
-import { Badge, StatusPill, Select, Alert, Eyebrow, Button, Card } from "../../../ds";
+import { Badge, StatusPill, Select, Alert, Button, Card, Page, PageHeader } from "../../../ds";
 import { useCampaigns } from "../../../hooks/useCampaigns";
 import NewCampaignForm from "./NewCampaignForm";
 import MiniFunnel from "./MiniFunnel";
@@ -74,15 +74,12 @@ export default function CampaignsView({ onOpenCampaign, onGoToLeads }) {
   }, [campaigns, typeFilter, statusFilter]);
 
   return (
-    <div style={{ padding: 28, fontFamily: "var(--clg-font-body)", color: "var(--clg-text-body)", maxWidth: 1200, margin: "0 auto" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
-        <div>
-          <Eyebrow tone="brand">Recruiting</Eyebrow>
-          <h2 style={{ fontSize: "var(--clg-size-h4)", fontWeight: 700, marginTop: 4 }}>
-            {campaigns.length} campaign{campaigns.length === 1 ? "" : "s"}
-          </h2>
-        </div>
-        {campaigns.length > 0 && (
+    <Page maxWidth={1200}>
+      <PageHeader
+        eyebrow="Recruiting"
+        title={<>{campaigns.length} campaign{campaigns.length === 1 ? "" : "s"}</>}
+        actions={<>
+{campaigns.length > 0 && (
           <div style={{ display: "flex", gap: 10 }}>
             <div style={{ width: 160 }}>
               <Select options={TYPE_OPTIONS} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} />
@@ -93,7 +90,8 @@ export default function CampaignsView({ onOpenCampaign, onGoToLeads }) {
             <Button size="sm" iconLeft={<Plus size={14} />} onClick={() => setShowNewCampaign(true)}>New campaign</Button>
           </div>
         )}
-      </div>
+        </>}
+      />
 
       {showNewCampaign && (
         <NewCampaignForm onCancel={() => setShowNewCampaign(false)} onSaved={() => { setShowNewCampaign(false); reload(); }} />
@@ -153,6 +151,6 @@ export default function CampaignsView({ onOpenCampaign, onGoToLeads }) {
           </table>
         </div>
       )}
-    </div>
+    </Page>
   );
 }

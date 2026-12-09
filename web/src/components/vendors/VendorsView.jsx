@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Plus, Loader2, Pencil, Search } from "lucide-react";
-import { Button, Badge, Eyebrow, Alert, Input } from "../../ds";
+import { Button, Badge, Alert, Input, Page, PageHeader } from "../../ds";
 import { useVendors } from "../../hooks/useVendors";
 import { useVendorActivity } from "../../hooks/useVendorActivity";
 import { useIsMobile } from "../../hooks/useIsMobile";
@@ -129,21 +129,17 @@ export default function VendorsView() {
   }, [sortedVendors, isMobile, query]);
 
   return (
-    <div style={{ padding: "28px", fontFamily: "var(--clg-font-body)", color: "var(--clg-text-body)", maxWidth: 1100, margin: "0 auto" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
-        <div>
-          <Eyebrow tone="brand">Vendors</Eyebrow>
-          <h2 style={{ fontSize: "var(--clg-size-h4)", fontWeight: 700, marginTop: 4 }}>
-            {vendors.length} vendor{vendors.length === 1 ? "" : "s"} in use
-          </h2>
-          <p style={{ fontSize: 13.5, color: "var(--clg-text-muted)", marginTop: 6 }}>
-            {holdingCount > 0
+    <Page maxWidth={1100}>
+      <PageHeader
+        eyebrow="Vendors"
+        title={<>{vendors.length} vendor{vendors.length === 1 ? "" : "s"} in use</>}
+        lede={<>{holdingCount > 0
               ? `${holdingCount} currently holding a unit of yours${owingCount > 0 ? `, ${owingCount} without an estimate on file` : ""}.`
-              : "None currently holding a unit."}
-          </p>
-        </div>
-        <Button size="sm" iconLeft={<Plus size={16} />} onClick={() => { setShowForm(true); setEditing(null); }}>New vendor</Button>
-      </div>
+              : "None currently holding a unit."}</>}
+        actions={<>
+<Button size="sm" iconLeft={<Plus size={16} />} onClick={() => { setShowForm(true); setEditing(null); }}>New vendor</Button>
+        </>}
+      />
 
       {isMobile && (
         <div style={{ position: "relative", marginBottom: 16 }}>
@@ -202,6 +198,6 @@ export default function VendorsView() {
           Not a directory — a scoreboard. Spend and job counts are year-to-date; "holding" means a vendor currently has an open work order for one of your units. Everything below that line is contact detail.
         </div>
       </div>
-    </div>
+    </Page>
   );
 }

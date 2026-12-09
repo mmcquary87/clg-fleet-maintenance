@@ -14,3 +14,5 @@ export { default as Toggle } from "./Toggle";
 export { default as FilterChip } from "./FilterChip";
 export { default as SectionCard } from "./SectionCard";
 export { default as EmptyState } from "./EmptyState";
+export { default as Page } from "./Page";
+export { default as PageHeader } from "./PageHeader";

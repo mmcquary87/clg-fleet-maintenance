@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Loader2, Plus, Upload } from "lucide-react";
-import { Badge, StatusPill, Select, Alert, Eyebrow, Button } from "../../ds";
+import { Badge, StatusPill, Select, Alert, Button, Page, PageHeader } from "../../ds";
 import { useRecruitingLeads } from "../../hooks/useRecruitingLeads";
 import LeadDetailModal from "./LeadDetailModal";
 import NewLeadForm from "./NewLeadForm";
@@ -111,18 +111,13 @@ export default function RecruitingView({ initialFilter, onGoToCampaigns, onGoToC
   ];
 
   return (
-    <div style={{ padding: 28, fontFamily: "var(--clg-font-body)", color: "var(--clg-text-body)", maxWidth: 1200, margin: "0 auto" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
-        <div>
-          <Eyebrow tone="brand">Recruiting</Eyebrow>
-          <h2 style={{ fontSize: "var(--clg-size-h4)", fontWeight: 700, marginTop: 4 }}>
-            {filtered.length} lead{filtered.length === 1 ? "" : "s"}
-          </h2>
-          <p style={{ fontSize: 13.5, color: "var(--clg-text-muted)", marginTop: 6 }}>
-            {flaggedCount > 0 ? `${flaggedCount} with an open review flag.` : "None flagged for review."}
-          </p>
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+    <Page maxWidth={1200}>
+      <PageHeader
+        eyebrow="Recruiting"
+        title={<>{filtered.length} lead{filtered.length === 1 ? "" : "s"}</>}
+        lede={<>{flaggedCount > 0 ? `${flaggedCount} with an open review flag.` : "None flagged for review."}</>}
+        actions={<>
+<div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
           <div style={{ width: 170 }}>
             <Select options={SEGMENT_OPTIONS} value={segmentFilter} onChange={(e) => setSegmentFilter(e.target.value)} />
           </div>
@@ -143,7 +138,8 @@ export default function RecruitingView({ initialFilter, onGoToCampaigns, onGoToC
           <Button variant="outline" size="sm" iconLeft={<Upload size={14} />} onClick={() => setShowTenstreetImport(true)}>Import Tenstreet CSV</Button>
           <Button size="sm" iconLeft={<Plus size={14} />} onClick={() => setShowNewLead(true)}>New lead</Button>
         </div>
-      </div>
+        </>}
+      />
 
       {selectedIds.size > 0 && (
         <div style={{
@@ -237,6 +233,6 @@ export default function RecruitingView({ initialFilter, onGoToCampaigns, onGoToC
       {selectedLeadId && (
         <LeadDetailModal leadId={selectedLeadId} onClose={() => setSelectedLeadId(null)} onLeadChanged={reload} />
       )}
-    </div>
+    </Page>
   );
 }
