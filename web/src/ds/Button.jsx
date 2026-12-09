@@ -17,7 +17,7 @@ const VARIANTS = {
 /** Primary call to action. Labels are tracked uppercase Montserrat, per the brand's collateral. */
 export default function Button({
   variant = "primary", size = "md", iconLeft, iconRight,
-  disabled = false, fullWidth = false, href, children, style, ...rest
+  disabled = false, fullWidth = false, href, children, style, className, ...rest
 }) {
   const [hover, setHover] = useState(false);
   const v = VARIANTS[variant] || VARIANTS.primary;
@@ -51,6 +51,7 @@ export default function Button({
     <Tag
       href={href}
       disabled={Tag === "button" ? disabled : undefined}
+      className={["clg-btn-" + size, className].filter(Boolean).join(" ")}
       style={css}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
