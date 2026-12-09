@@ -16,6 +16,10 @@ import HomeTimeView from "./components/roster/HomeTimeView";
 import DriverSafetyView from "./components/driversafety/DriverSafetyView";
 import AccountabilityView from "./components/accountability/AccountabilityView";
 import PlanningRecommendations from "./components/planning/PlanningRecommendations";
+import DispatchDriversView from "./components/dispatch/DispatchDriversView";
+import DispatchPressureView from "./components/dispatch/DispatchPressureView";
+import DispatchCleanupView from "./components/dispatch/DispatchCleanupView";
+import DispatchRulesView from "./components/dispatch/DispatchRulesView";
 import TrackingView from "./components/tracking/TrackingView";
 import ReloadsView from "./components/reloads/ReloadsView";
 import MechanicView from "./components/mechanic/MechanicView";
@@ -57,6 +61,10 @@ const PAGE_META = {
   driverSafety: { group: "Drivers", page: "Safety Scorecard" },
   accountability: { group: "Drivers", page: "Accountability" },
   planningRecommendations: { group: "Planning", page: "Recommendations" },
+  dispatchDrivers: { group: "Dispatch", page: "Drivers" },
+  dispatchPressure: { group: "Dispatch", page: "Pressure" },
+  dispatchCleanup: { group: "Dispatch", page: "Board cleanup" },
+  dispatchRules: { group: "Dispatch", page: "Rules" },
   mechanic: { group: "Shop", page: "Mechanic queue" },
   recruitingHome: { group: "Recruiting", page: "Home" },
   recruitingLeads: { group: "Recruiting", page: "Leads" },
@@ -106,6 +114,8 @@ export default function Dashboard({ session }) {
   const isMechanic = profile?.role === "mechanic";
   const isRecruiter = profile?.role === "recruiter";
   const isDriver = profile?.role === "driver";
+  // Dispatch screens are for planners: dispatcher / operations / admin (the data views enforce it too).
+  const canUseDispatch = isAdmin || profile?.role === "dispatcher" || profile?.role === "operations";
   // A pure recruiter account (not also admin) only ever sees the
   // Recruiting nav group (Sidebar enforces that), so pin its content here
   // too regardless of what's in localStorage/state -- otherwise a stale
@@ -159,7 +169,7 @@ export default function Dashboard({ session }) {
 
   return (
     <div className="app" style={{ display: "flex", minHeight: "100vh", background: "var(--clg-surface-subtle)" }}>
-      <Sidebar tab={effectiveTab} onNavigate={setTab} canUseMechanicQueue={canUseMechanicQueue} isAdmin={isAdmin} isMechanic={isMechanic} isRecruiter={isRecruiter} isDriver={isDriver} email={session.user.email} displayName={profile?.full_name?.trim() || null} />
+      <Sidebar tab={effectiveTab} onNavigate={setTab} canUseMechanicQueue={canUseMechanicQueue} isAdmin={isAdmin} isMechanic={isMechanic} isRecruiter={isRecruiter} isDriver={isDriver} canUseDispatch={canUseDispatch} email={session.user.email} displayName={profile?.full_name?.trim() || null} />
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
         <div style={{
@@ -212,6 +222,10 @@ export default function Dashboard({ session }) {
           {effectiveTab === "driverSafety" && <DriverSafetyView />}
           {effectiveTab === "accountability" && <AccountabilityView session={session} />}
           {effectiveTab === "planningRecommendations" && !isMechanic && <PlanningRecommendations />}
+          {effectiveTab === "dispatchDrivers" && canUseDispatch && <DispatchDriversView />}
+          {effectiveTab === "dispatchPressure" && canUseDispatch && <DispatchPressureView />}
+          {effectiveTab === "dispatchCleanup" && canUseDispatch && <DispatchCleanupView />}
+          {effectiveTab === "dispatchRules" && canUseDispatch && <DispatchRulesView isAdmin={isAdmin} />}
           {effectiveTab === "mechanic" && canUseMechanicQueue && <MechanicView />}
           {effectiveTab === "myHomeTime" && isDriver && <DriverHomeTimeView driverId={profile?.driver_id} />}
           {effectiveTab === "recruitingHome" && (isRecruiter || isAdmin) && (

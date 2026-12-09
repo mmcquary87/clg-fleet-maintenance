@@ -1,0 +1,43 @@
+# Dispatch Planning module — build status
+
+Source spec: the "CLG OS — Dispatch Planning Module Spec" doc (seven planning agents from the Oct 9, 2026
+planning call, built as CLG OS screens, not Claude). Reference logic lives in the seven Claude skills
+(`clg-driver-capacity`, `clg-market-pressure`, `clg-load-hygiene`, `clg-load-chain-builder`,
+`clg-split-load-status`, `clg-gap-sourcing`, `clg-disruption-replan`).
+
+Principles (from the spec): decision support only — every screen proposes, dispatch commits; yellow
+(tentative) assignments only, never blue/dispatched; nothing contacts drivers or customers; one rules
+library; CLG Transportation only.
+
+## Built (2026-12-09)
+
+| Piece | Where |
+|---|---|
+| Rules library + editor | `dispatch_rules` table (seeded from `clg-rules.md`), Dispatch → Rules (admins edit; RLS enforces) |
+| Original LBT | `alvys_loads.original_lbt`, saved once by trigger the first time `scheduled_pickup_at` moves (LBT assumed = scheduled pickup / ship time) |
+| Access | `dispatch_can_view()`: dispatcher / operations / admin / planning_agent / service role |
+| Drivers tab | `dispatch_driver_capacity_v` → Dispatch → Drivers (tier, empty point/time, hrs at empty, usable miles, radius, flags) |
+| Pressure tab | `dispatch_market_pressure_v` + `dispatch_markets` → Dispatch → Pressure (watch-list markets; other markets behind a toggle) |
+| Board cleanup tab | `dispatch_board_hygiene_v` → Dispatch → Board cleanup (scorecard risk, :01 times, 23:59 appointments, stacked loads) |
+| Teams alerts | `dispatch-teams-alerts` edge function + hourly cron; **sends nothing until the `TEAMS_WEBHOOK_URL` secret is set** |
+
+**Which loads a driver can be planned onto:** Open (a new assignment), Covered (yellow — driver not told, free to swap) and Dispatched-but-not-picked-up (blue — driver already told, re-plan needs a call). Anything picked up (In Transit, Delivered, Invoiced, Completed, Paid) is never offered. Pressure's *need* counts Open loads only (per the market-pressure method); *Could re-plan* shows the covered/dispatched loads alongside.
+
+All views are read-only. Samsara hours (`unit_hos_status`) and the 15-minute Alvys trip refresh already existed;
+the open-loads sync runs every 30 minutes (staggered).
+
+## Assumptions made (editable in Rules, flagged "Proposed")
+
+Tier cut-offs (Flex ≥ 40 / Tight < 15 hrs), stretch flag, 150-mi max deadhead, 100-mi supply radius, chain
+weights, rate band, road-miles factor (straight-line × 1.2), "stale load" cut-off (14 days past pickup).
+Markets = pickup **city** for demand, **radius** for supply. Recap hours are not tracked (counted as 0); no
+approved home-time data feeds in yet (`planned_home_time` is empty), so no driver is marked "Home time".
+
+## Not built yet
+
+- Phase 3: Chains tab (accept → yellow write-back), Trailers & splits (needs the DHL trailer-report email rule).
+- Phase 4: Sourcing (Claude drafts partner emails), Replan.
+- Write-back to Alvys (yellow assignments, Important flag, original-LBT field) — needs confirmed Alvys write access.
+- Board cleanup: proposed open→covered time changes, split check-call gaps, facility watch-outs (Mendez, St. Mary's, DHL early-load).
+- Pressure: Louisville yard trailer count; Alabama/Mendez scoring needs chains.
+- Back-filling `original_lbt` for existing loads from the hourly Alvys backup sheet (history since 2026-08-26).
