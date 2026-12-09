@@ -2,7 +2,7 @@ import { useState } from "react";
 import {
   LayoutGrid, MapPin, RefreshCw, BarChart3, ClipboardList, CircleDollarSign, Truck, Briefcase, User, Wrench,
   Settings, LogOut, ChevronsLeft, ChevronsRight, Shield, ShieldAlert, ClipboardCheck, UserPlus, FileCheck2, Home, Megaphone, ListChecks,
-  Building2, Contact, Gavel, CalendarClock, Mail, Route, Users, Gauge, Eraser, SlidersHorizontal,
+  Building2, Contact, Gavel, CalendarClock, Mail, Route, Users, Gauge, Eraser, SlidersHorizontal, Link2,
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useIsMobile } from "../hooks/useIsMobile";
@@ -74,6 +74,7 @@ const NAV_GROUPS = [
     items: [
       { id: "dispatchDrivers", label: "Drivers", Icon: Users },
       { id: "dispatchPressure", label: "Pressure", Icon: Gauge },
+      { id: "dispatchChains", label: "Chains", Icon: Link2 },
       { id: "dispatchCleanup", label: "Board cleanup", Icon: Eraser },
       { id: "dispatchRules", label: "Rules", Icon: SlidersHorizontal },
     ],
