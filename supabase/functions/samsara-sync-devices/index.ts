@@ -1,15 +1,17 @@
 // CLG OS -- Samsara device import for the device inventory (Fleet > Devices).
 //
 // Read-only against Samsara. Pulls /gateways (every gateway Samsara knows about: VG* = ELD on a tractor,
-// AG* = asset gateway on a trailer; other models such as CM33 dash cams are skipped) and records them in
-// `devices`:
+// AG* = asset gateway on a trailer; other gateway models are skipped) and records them in `devices`. Each trailer
+// asset gateway also lists its accessory devices -- the trailer interior (cargo) sensors, model ACC-CRGO -- which are
+// recorded as trailer_sensor devices on the same trailer. Dash cams (CM*) on tractors are skipped.
 //   * a serial CLG OS has never seen -> added; if Samsara says which tractor / trailer it is on and that unit matches
 //     one of ours, it is added as INSTALLED with an assignment opened (install date unknown), otherwise as in stock
 //     with a note;
 //   * a serial CLG OS already has -> only the Samsara columns are refreshed (health, last seen, the unit Samsara
 //     reports it on). CLG OS's own status / unit / location are never overridden, so a mismatch shows up in the
 //     app ("Samsara says unit 1234") for a person to resolve.
-// Trailer interior sensors are not imported: the Samsara token has no Sensors permission, so they stay manual.
+// (The separate Sensors API is not needed: it needs a permission the token lacks, but the accessories listed under
+// each gateway already carry the sensors' serials.)
 //
 // Matching: tractors by units.samsara_vehicle_id (= the gateway's asset id), else VIN; trailers by VIN, else
 // Samsara trailer name == unit number (trailer units only, and only when that number is unique).
@@ -106,6 +108,8 @@ Deno.serve(async (req) => {
     const unmatched: string[] = [], mismatches: string[] = [], conflicts: string[] = [];
     let updated = 0;
 
+    type Cand = { kind: string; serial: string; model: string | null; assetId: string | null; unit: any; health: string | null; lastSeen: string | null };
+    const cands: Cand[] = [];
     for (const g of gateways) {
       const model = String(g.model ?? "");
       const kind = /^VG/i.test(model) ? "eld" : /^AG/i.test(model) ? "asset_gateway" : null;
@@ -119,26 +123,39 @@ Deno.serve(async (req) => {
           : trailerUnitBySamsaraId.get(assetId);
       const health = g.connectionStatus?.healthStatus ?? null;
       const lastSeen = g.connectionStatus?.lastConnected ?? null;
+      cands.push({ kind, serial, model: g.model ?? null, assetId, unit, health, lastSeen });
+      // Trailer interior sensors ride on the asset gateway; cameras (CM*) on tractors are not tracked here.
+      if (kind === "asset_gateway") {
+        for (const a of g.accessoryDevices ?? []) {
+          const aModel = String(a.model ?? "");
+          const aSerial = String(a.serial ?? "").trim();
+          if (!aSerial || /^CM/i.test(aModel)) { if (aSerial) skippedModels[aModel] = (skippedModels[aModel] ?? 0) + 1; continue; }
+          cands.push({ kind: "trailer_sensor", serial: aSerial, model: aModel || null, assetId, unit, health: health ? `Via gateway: ${health}` : null, lastSeen });
+        }
+      }
+    }
+    for (const c of cands) {
+      const { kind, serial, assetId, unit, health, lastSeen } = c;
       const sam = { samsara_unit_id: unit?.id ?? null, samsara_health: health, samsara_last_seen: lastSeen, samsara_synced_at: now };
       const ex = bySerial.get(norm(serial));
 
       if (ex) {
         updated++;
         if (unit && ex.assigned_unit_id !== unit.id) mismatches.push(`${serial}: CLG OS ${ex.assigned_unit_id ? unitNumberById.get(ex.assigned_unit_id) : "not installed"}, Samsara ${unit.number}`);
-        updates.push(admin.from("devices").update({ ...sam, model: g.model ?? undefined }).eq("id", ex.id));
+        updates.push(admin.from("devices").update({ ...sam, model: c.model ?? undefined }).eq("id", ex.id));
         continue;
       }
       if (assetId && !unit) unmatched.push(`${serial} (${kind}, Samsara asset ${assetId})`);
-      let status = "in_stock", assigned: string | null = null, location: string | null = null, notes: string | null = null;
+      let status = "in_stock", assigned: string | null = null, location: string | null = null;
       if (unit) {
-        if (installedKey.has(`${unit.id}|${kind}`)) {
+        if (kind !== "trailer_sensor" && installedKey.has(`${unit.id}|${kind}`)) {
           conflicts.push(`${serial} -> unit ${unit.number}`);
           location = "Samsara reports it on unit " + unit.number + " (CLG OS shows another device there)";
-        } else { status = "installed"; assigned = unit.id; installedKey.add(`${unit.id}|${kind}`); }
+        } else { status = "installed"; assigned = unit.id; if (kind !== "trailer_sensor") installedKey.add(`${unit.id}|${kind}`); }
       } else {
         location = assetId ? "Samsara asset not matched to a unit" : "Registered in Samsara, not on an asset";
       }
-      newRows.push({ kind, serial_number: serial, model: g.model ?? null, status, assigned_unit_id: assigned, location, notes, source: "samsara", created_by: "Samsara import", ...sam });
+      newRows.push({ kind, serial_number: serial, model: c.model, status, assigned_unit_id: assigned, location, notes: null, source: "samsara", created_by: "Samsara import", ...sam });
     }
 
     let insertedInstalled = 0, insertedSpare = 0;

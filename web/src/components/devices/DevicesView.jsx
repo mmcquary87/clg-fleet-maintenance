@@ -8,8 +8,18 @@ import DeviceAddModal from "./DeviceAddModal";
 
 const STATUS_FILTERS = [
   ["all", "All"], ["installed", "Installed"], ["in_stock", "In stock"], ["defective", "Defective"], ["returned", "Returned"], ["gone", "Lost / retired"],
+  ["noreport", "Not reporting"], ["inactive", "On inactive unit"],
 ];
-const matchesStatus = (d, f) => f === "all" || (f === "gone" ? ["lost", "retired"].includes(d.status) : d.status === f);
+// Samsara reports it, but it isn't "Connected" or hasn't connected in 48 hours (installed devices only).
+const notReporting = (d) => d.status === "installed" && !!d.samsara_synced_at
+  && (!/connected$/i.test(d.samsara_health ?? "") || (d.samsara_last_seen && Date.now() - new Date(d.samsara_last_seen).getTime() > 48 * 3600e3));
+// Still installed on a unit that is no longer active: hardware that could be pulled and reused.
+const onInactiveUnit = (d) => d.status === "installed" && d.unit_is_active === false;
+const matchesStatus = (d, f) => f === "all" ? true
+  : f === "gone" ? ["lost", "retired"].includes(d.status)
+  : f === "noreport" ? notReporting(d)
+  : f === "inactive" ? onInactiveUnit(d)
+  : d.status === f;
 const LIMIT = 250;
 
 // Fleet > Devices: inventory of ELDs, trailer asset gateways and trailer interior sensors -- serial, status, where
@@ -103,6 +113,8 @@ export default function DevicesView({ canManage }) {
               ["Installed", count("installed"), "#1F7A4D"],
               ["In stock", count("in_stock"), "var(--clg-navy)"],
               ["Defective / returned", count("defective") + count("returned"), count("defective") + count("returned") ? "var(--clg-ruby)" : "var(--clg-navy)"],
+              ["Not reporting", count("noreport"), count("noreport") ? "var(--clg-ruby)" : "var(--clg-navy)"],
+              ["On inactive units", count("inactive"), count("inactive") ? "#9A6B1E" : "var(--clg-navy)"],
               ["Samsara disagrees", mismatches, mismatches ? "var(--clg-ruby)" : "var(--clg-navy)"],
             ].map(([name, value, color]) => (
               <Card key={name} padding={16}>
@@ -133,8 +145,8 @@ export default function DevicesView({ canManage }) {
 
           <div style={{ marginTop: 18, fontSize: 11.5, color: "var(--clg-text-muted)", maxWidth: 840, lineHeight: 1.6 }}>
             ELDs go on tractors; asset gateways and trailer sensors go on trailers. A tractor or trailer holds one ELD or asset gateway at a time (a trailer can have several sensors).
-            Devices Samsara already knows about were imported as installed (their real install date isn’t known); Samsara is re-checked every 6 hours for new devices and for health, but it never changes what is recorded here.
-            Trailer interior sensors can’t be imported yet (the Samsara token has no Sensors permission), so add those here.
+            Devices Samsara already knows about (ELDs, trailer asset gateways and the interior sensors attached to them) were imported as installed; their real install dates aren’t known. Samsara is re-checked every 6 hours for new devices and for health, but it never changes what is recorded here.
+            “Not reporting” = Samsara doesn’t show the device as connected or hasn’t heard from it in 48 hours. “On inactive unit” = still installed on a unit that is no longer active, so it can be pulled and reused. Dash cams are not tracked here.
           </div>
         </>
       )}
