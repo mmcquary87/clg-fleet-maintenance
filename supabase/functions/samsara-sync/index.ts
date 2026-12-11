@@ -85,7 +85,7 @@ Deno.serve(async (req) => {
     // ---- 1. Vehicle roster -> match units by VIN ----
     const vehicles = await fetchAllPaginated("/fleet/vehicles", { limit: "512" });
 
-    const { data: units, error: unitsErr } = await supabase.from("units").select("id, vin, number");
+    const { data: units, error: unitsErr } = await supabase.from("units").select("id, vin, number, type");
     if (unitsErr) throw unitsErr;
     const unitByVin = new Map(units.filter((u: any) => u.vin).map((u: any) => [u.vin.toLowerCase(), u.id]));
 
@@ -121,10 +121,26 @@ Deno.serve(async (req) => {
     // from the VIN match instead, same net effect without a schema change.
     const trailers = await fetchAllPaginated("/fleet/trailers", { limit: "512" });
     const trailerIdToUnitId = new Map<string, string>();
+    // Fallback (2026-12-09): a Samsara trailer whose VIN is missing, truncated or mistyped (e.g. trailer 100096's
+    // is 16 characters, missing its last digit; 157 of 280 trailers carry no VIN at all) can't match by VIN, so
+    // it is matched by NAME == unit number instead -- trailer units only, and only when exactly one unit has that
+    // number, so a tractor or a duplicate can never be picked up by mistake.
+    const trailerNumberCounts = new Map<string, number>();
+    for (const u of units) if (u.type === "Trailer") { const k = String(u.number ?? "").trim().toLowerCase(); trailerNumberCounts.set(k, (trailerNumberCounts.get(k) ?? 0) + 1); }
+    const trailerUnitByNumber = new Map<string, string>();
+    for (const u of units) {
+      if (u.type !== "Trailer") continue;
+      const k = String(u.number ?? "").trim().toLowerCase();
+      if (k && trailerNumberCounts.get(k) === 1) trailerUnitByNumber.set(k, u.id);
+    }
+    let trailersMatchedByName = 0;
     for (const t of trailers) {
       const vin = t.externalIds?.["samsara.vin"];
-      if (!vin) continue;
-      const unitId = unitByVin.get(vin.toLowerCase());
+      let unitId = vin ? unitByVin.get(vin.toLowerCase()) : undefined;
+      if (!unitId) {
+        unitId = trailerUnitByNumber.get(String(t.name ?? "").trim().toLowerCase());
+        if (unitId) trailersMatchedByName++;
+      }
       if (unitId) trailerIdToUnitId.set(t.id, unitId);
     }
     const trailersMatched = trailerIdToUnitId.size;
@@ -314,6 +330,7 @@ Deno.serve(async (req) => {
       vehiclesMatchedToUnits: vehiclesMatched,
       trailersFound: trailers.length,
       trailersMatchedToUnits: trailersMatched,
+      trailersMatchedByName,
       trailersRefreshed,
       faultsUpserted,
       unitsRefreshed,

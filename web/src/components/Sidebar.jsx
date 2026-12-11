@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import {
   LayoutGrid, MapPin, RefreshCw, BarChart3, ClipboardList, CircleDollarSign, Truck, Briefcase, User, Wrench,
   Settings, LogOut, ChevronsLeft, ChevronsRight, Shield, ShieldAlert, ClipboardCheck, UserPlus, FileCheck2, Home, Megaphone, ListChecks,
-  Building2, Contact, Gavel, CalendarClock, Mail, Route, Users, Gauge, Eraser, SlidersHorizontal, Link2, X,
+  Building2, Contact, Gavel, CalendarClock, Mail, Route, Users, Gauge, Eraser, SlidersHorizontal, Link2, X, Target, Cpu,
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useIsMobile } from "../hooks/useIsMobile";
@@ -34,6 +34,7 @@ const NAV_GROUPS = [
     items: [
       { id: "spend", label: "Spend", Icon: CircleDollarSign },
       { id: "units", label: "Units", Icon: Truck },
+      { id: "devices", label: "Devices", Icon: Cpu },
       { id: "vendors", label: "Vendors", Icon: Briefcase },
       { id: "insurance", label: "Insurance", Icon: Shield },
       { id: "inspections", label: "Inspections", Icon: ClipboardCheck },
@@ -54,6 +55,7 @@ const NAV_GROUPS = [
       { id: "hometime", label: "Home time", Icon: CalendarClock },
       { id: "driverSafety", label: "Safety Scorecard", Icon: ShieldAlert },
       { id: "accountability", label: "Accountability", Icon: Gavel },
+      { id: "coaching", label: "Coaching", Icon: Target },
     ],
   },
   // Recommendations from the externally-run freight-planning agent team
@@ -120,7 +122,7 @@ function iconButtonStyle() {
   };
 }
 
-export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin, isMechanic, isRecruiter, isDriver, canUseDispatch, email, displayName, mobileOpen = false, onCloseMobile }) {
+export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin, isMechanic, isRecruiter, isDriver, canUseDispatch, canUseCoaching, email, displayName, mobileOpen = false, onCloseMobile }) {
   const [collapsedPreference, setCollapsedPreference] = useState(() => {
     try { return localStorage.getItem(COLLAPSE_STORAGE_KEY) === "1"; } catch { return false; }
   });
@@ -155,7 +157,11 @@ export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin,
   // compliance -- filtered out of the group here rather than just hiding
   // the page content, so the nav link itself doesn't lead to a blank page.
   // The Receipt Inbox (billing/AP review) gets the same treatment.
-  const navGroups = canUseDispatch ? NAV_GROUPS : NAV_GROUPS.filter((g) => g.id !== "dispatch");
+  const dispatchGroups = canUseDispatch ? NAV_GROUPS : NAV_GROUPS.filter((g) => g.id !== "dispatch");
+  // Coaching shows driver scores, so it is only for the roles allowed to see them (admin / dispatcher / safety).
+  const navGroups = canUseCoaching
+    ? dispatchGroups
+    : dispatchGroups.map((g) => (g.id === "drivers" ? { ...g, items: g.items.filter((i) => i.id !== "coaching") } : g));
   const baseGroups = isMechanic
     ? navGroups.filter((g) => g.id !== "planning").map((g) => {
         if (g.id === "fleet") return { ...g, items: g.items.filter((i) => i.id !== "insurance") };
