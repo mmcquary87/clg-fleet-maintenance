@@ -50,6 +50,8 @@ traditionally-hosted server/API layer.
   Board cleanup, Rules): what's built, assumptions, what's still to do.
 - `COACHING.md` — the weekly driver coaching recap (Drivers → Coaching): who is under 80, which behaviors to coach,
   and the coaching log; generated every Monday 8 AM Eastern.
+- `DEVICES.md` — device inventory (Fleet → Devices): ELDs, trailer asset gateways and trailer sensors, their assignment
+  history, and the Samsara import.
 - `RECRUITING.md` — the Owner-Operator Recruiting subsystem's handover doc
   (program terms, lead segments, data model, build order, guardrails). Being
   built module-by-module per its own section 7; check it before assuming

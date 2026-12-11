@@ -17,6 +17,7 @@ import HomeTimeView from "./components/roster/HomeTimeView";
 import DriverSafetyView from "./components/driversafety/DriverSafetyView";
 import AccountabilityView from "./components/accountability/AccountabilityView";
 import CoachingView from "./components/coaching/CoachingView";
+import DevicesView from "./components/devices/DevicesView";
 import PlanningRecommendations from "./components/planning/PlanningRecommendations";
 import DispatchDriversView from "./components/dispatch/DispatchDriversView";
 import DispatchPressureView from "./components/dispatch/DispatchPressureView";
@@ -64,6 +65,7 @@ const PAGE_META = {
   driverSafety: { group: "Drivers", page: "Safety Scorecard" },
   accountability: { group: "Drivers", page: "Accountability" },
   coaching: { group: "Drivers", page: "Coaching" },
+  devices: { group: "Fleet", page: "Devices" },
   planningRecommendations: { group: "Planning", page: "Recommendations" },
   dispatchDrivers: { group: "Dispatch", page: "Drivers" },
   dispatchPressure: { group: "Dispatch", page: "Pressure" },
@@ -245,6 +247,7 @@ export default function Dashboard({ session }) {
           {effectiveTab === "driverSafety" && <DriverSafetyView />}
           {effectiveTab === "accountability" && <AccountabilityView session={session} />}
           {effectiveTab === "coaching" && canUseCoaching && <CoachingView isAdmin={isAdmin} />}
+          {effectiveTab === "devices" && <DevicesView canManage={isAdmin || ["dispatcher", "mechanic", "operations", "safety"].includes(profile?.role)} />}
           {effectiveTab === "planningRecommendations" && !isMechanic && <PlanningRecommendations />}
           {effectiveTab === "dispatchDrivers" && canUseDispatch && <DispatchDriversView />}
           {effectiveTab === "dispatchPressure" && canUseDispatch && <DispatchPressureView />}

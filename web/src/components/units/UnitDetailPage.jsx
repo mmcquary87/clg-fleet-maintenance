@@ -12,6 +12,7 @@ import UnitDocumentsPanel from "./UnitDocumentsPanel";
 import UnitCheckinsPanel from "./UnitCheckinsPanel";
 import UnitInspectionsPanel from "./UnitInspectionsPanel";
 import UnitInventoryPanel from "./UnitInventoryPanel";
+import UnitDevicesCard from "./UnitDevicesCard";
 
 const OWNERSHIP_LABEL = { owned: "CLG-owned", penske_lease: "Penske lease", hale_lease: "Hale lease" };
 const OWNERSHIP_TONE = { owned: "neutral", penske_lease: "brand", hale_lease: "brand" };
@@ -355,6 +356,9 @@ export default function UnitDetailPage({ unitId, onBack, canViewAssetLifecycle }
                 </div>
               )}
             </div>
+          </Section>
+          <Section title="Devices (ELD / gateway / sensors)">
+            <UnitDevicesCard unitId={unitId} />
           </Section>
           {canViewAssetLifecycle && unit.ownership === "owned" && (
             <Section title="Asset lifecycle">

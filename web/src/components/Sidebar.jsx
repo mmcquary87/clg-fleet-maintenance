@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import {
   LayoutGrid, MapPin, RefreshCw, BarChart3, ClipboardList, CircleDollarSign, Truck, Briefcase, User, Wrench,
   Settings, LogOut, ChevronsLeft, ChevronsRight, Shield, ShieldAlert, ClipboardCheck, UserPlus, FileCheck2, Home, Megaphone, ListChecks,
-  Building2, Contact, Gavel, CalendarClock, Mail, Route, Users, Gauge, Eraser, SlidersHorizontal, Link2, X, Target,
+  Building2, Contact, Gavel, CalendarClock, Mail, Route, Users, Gauge, Eraser, SlidersHorizontal, Link2, X, Target, Cpu,
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useIsMobile } from "../hooks/useIsMobile";
@@ -34,6 +34,7 @@ const NAV_GROUPS = [
     items: [
       { id: "spend", label: "Spend", Icon: CircleDollarSign },
       { id: "units", label: "Units", Icon: Truck },
+      { id: "devices", label: "Devices", Icon: Cpu },
       { id: "vendors", label: "Vendors", Icon: Briefcase },
       { id: "insurance", label: "Insurance", Icon: Shield },
       { id: "inspections", label: "Inspections", Icon: ClipboardCheck },
