@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { Loader2, Plus, RefreshCw } from "lucide-react";
+import { Download, Loader2, Plus, RefreshCw } from "lucide-react";
 import { Alert, Button, Card, EmptyState, FilterChip, Input, Page, PageHeader, StatusPill, Table } from "../../ds";
 import { useDevices } from "../../hooks/useDevices";
+import { downloadCsv } from "../../lib/exportCsv";
 import { KIND_LABEL, KIND_PLURAL, STATUS_LABEL, STATUS_TONE, fmtDate, fmtDateTime } from "./deviceShared";
 import DeviceDetailModal from "./DeviceDetailModal";
 import DeviceAddModal from "./DeviceAddModal";
@@ -44,6 +45,23 @@ export default function DevicesView({ canManage }) {
   const count = (f) => ofKind.filter((d) => matchesStatus(d, f)).length;
   const mismatches = ofKind.filter((d) => d.samsara_unit_id && d.samsara_unit_id !== d.assigned_unit_id).length;
   const open = devices.find((d) => d.id === openId) ?? null;
+
+  // Download what is on screen -- on "On inactive unit" this is the shop's pull list (sorted by unit).
+  const exportList = () => {
+    const list = shown.slice().sort((a, b) => String(a.unit_number ?? "").localeCompare(String(b.unit_number ?? ""), undefined, { numeric: true }) || a.serial_number.localeCompare(b.serial_number));
+    const day = new Date().toISOString().slice(0, 10);
+    downloadCsv(`${statusFilter === "inactive" ? "devices-to-pull" : "devices"}-${day}.csv`, list, [
+      { label: "Unit", value: (d) => d.unit_number ?? "" },
+      { label: "Type", value: (d) => KIND_LABEL[d.kind] },
+      { label: "Serial", value: (d) => d.serial_number },
+      { label: "Model", value: (d) => d.model ?? "" },
+      { label: "Status", value: (d) => STATUS_LABEL[d.status] },
+      { label: "Location", value: (d) => d.location ?? "" },
+      { label: "Samsara health", value: (d) => d.samsara_health ?? "" },
+      { label: "Last seen", value: (d) => (d.samsara_last_seen ? new Date(d.samsara_last_seen).toISOString().slice(0, 10) : "") },
+      { label: "Pulled? (initials / date)", value: () => "" },
+    ]);
+  };
 
   const sync = async () => {
     setSyncing(true); setSyncMsg(null);
@@ -129,7 +147,13 @@ export default function DevicesView({ canManage }) {
               <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search serial, unit, location…" aria-label="Search devices" />
             </div>
             {STATUS_FILTERS.map(([f, text]) => <FilterChip key={f} active={statusFilter === f} onClick={() => setStatusFilter(f)}>{text} ({count(f)})</FilterChip>)}
+            <Button size="sm" variant="outline" iconLeft={<Download size={14} />} disabled={shown.length === 0} onClick={exportList}>Download list</Button>
           </div>
+          {statusFilter === "inactive" && (
+            <Alert tone="info" style={{ marginBottom: 12 }}>
+              These devices are still installed on units that are no longer active. Download the list for the shop; as each one is pulled, open it and choose <strong>Remove from unit</strong> (in stock, with where it is now) so it can be reused.
+            </Alert>
+          )}
 
           {shown.length === 0 ? (
             <Card padding={24}><EmptyState>{devices.length === 0 ? "No devices yet. Use “Sync from Samsara” or “Add devices”." : "No devices match."}</EmptyState></Card>
