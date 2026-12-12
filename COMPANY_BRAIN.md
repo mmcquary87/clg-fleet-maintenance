@@ -15,7 +15,7 @@ Read-only: nothing here sends, quotes or changes a record. API keys stay server-
 
 ## Decisions / assumptions
 - Customers are keyed by **lower-cased name** (Alvys loads carry no customer id). CapLog freight = `excluded_customers` list (will grow as CapLog moves customers into Alvys).
-- **Silver Moon** (owner-operator driver for CLG) is on `brain_exclusions` by customer and driver name. If the Alvys driver record is named differently, add that name in Settings.
+- **Silver Moon** is Darrell Woodard's DBA (he is paid through his LLC). He is a driver we track, so he is deliberately INCLUDED in Brain figures (spec line "Silver Moon excluded" not applied). Only a customer-name match on "Silver Moon" is on the exclusion list.
 - Test customers (name contains the word "test") are always excluded. Loads dated after today are excluded. An Open CapLog load older than 3 days is treated as stale, not "uncovered".
 - **Margin % = Pending** (no brokerage transactions / carrier cost yet). **Loads not tracking** = CapLog loads In Transit with no check call on record (no threshold invented).
 - No colour judgements (no approved thresholds); lead-time numbers hidden; missing data shows a labelled placeholder.
