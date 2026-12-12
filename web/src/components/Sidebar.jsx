@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import {
   LayoutGrid, MapPin, RefreshCw, BarChart3, ClipboardList, CircleDollarSign, Truck, Briefcase, User, Wrench,
   Settings, LogOut, ChevronsLeft, ChevronsRight, Shield, ShieldAlert, ClipboardCheck, UserPlus, FileCheck2, Home, Megaphone, ListChecks,
-  Building2, Contact, Gavel, CalendarClock, Mail, Route, Users, Gauge, Eraser, SlidersHorizontal, Link2, X, Target, Cpu,
+  Building2, Contact, Gavel, CalendarClock, Mail, Route, Users, Gauge, Eraser, SlidersHorizontal, Link2, X, Target, Cpu, Brain,
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useIsMobile } from "../hooks/useIsMobile";
@@ -122,7 +122,7 @@ function iconButtonStyle() {
   };
 }
 
-export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin, isMechanic, isRecruiter, isDriver, canUseDispatch, canUseCoaching, email, displayName, mobileOpen = false, onCloseMobile }) {
+export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin, isMechanic, isRecruiter, isDriver, canUseDispatch, canUseCoaching, canUseBrain, email, displayName, mobileOpen = false, onCloseMobile }) {
   const [collapsedPreference, setCollapsedPreference] = useState(() => {
     try { return localStorage.getItem(COLLAPSE_STORAGE_KEY) === "1"; } catch { return false; }
   });
@@ -178,11 +178,14 @@ export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin,
   // through to fleet-maintenance groups, which aren't their job (see
   // RECRUITING.md). A pure driver account gets the same isolation, its own
   // single-page group. An admin sees recruiting alongside everything else.
+  // Company Brain: its own group, shown only to users with brain_access 'page' (v1: the owner). Enforced in the database too.
+  const BRAIN_GROUP = { id: "brain", label: "Company Brain", items: [{ id: "brain", label: "Company Brain", Icon: Brain }] };
+  const baseWithBrain = canUseBrain ? [...withMechanic, BRAIN_GROUP] : withMechanic;
   const groups = isDriver && !isAdmin
     ? [DRIVER_GROUP]
     : isRecruiter && !isAdmin
       ? [RECRUITING_GROUP]
-      : isAdmin ? [...withMechanic, RECRUITING_GROUP] : withMechanic;
+      : isAdmin ? [...baseWithBrain, RECRUITING_GROUP] : baseWithBrain;
 
   const shellStyle = isMobile
     ? {
