@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import {
   LayoutGrid, MapPin, RefreshCw, BarChart3, ClipboardList, CircleDollarSign, Truck, Briefcase, User, Wrench,
   Settings, LogOut, ChevronsLeft, ChevronsRight, Shield, ShieldAlert, ClipboardCheck, UserPlus, FileCheck2, Home, Megaphone, ListChecks,
-  Building2, Contact, Gavel, CalendarClock, Mail, Route, Users, Gauge, Eraser, SlidersHorizontal, Link2, X, Target, Cpu, Brain,
+  Building2, Contact, Gavel, CalendarClock, Mail, Route, Users, Gauge, Eraser, SlidersHorizontal, Link2, X, Target, Cpu, Brain, ChevronDown, ChevronRight,
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useIsMobile } from "../hooks/useIsMobile";
@@ -104,6 +104,7 @@ const RECRUITING_GROUP = {
 };
 
 const COLLAPSE_STORAGE_KEY = "clg-os-sidebar-collapsed";
+const GROUPS_STORAGE_KEY = "clg-os-sidebar-open-groups";
 const EXPANDED_WIDTH = 230;
 const COLLAPSED_WIDTH = 64;
 
@@ -125,6 +126,17 @@ function iconButtonStyle() {
 export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin, isMechanic, isRecruiter, isDriver, canUseDispatch, canUseCoaching, canUseBrain, email, displayName, mobileOpen = false, onCloseMobile }) {
   const [collapsedPreference, setCollapsedPreference] = useState(() => {
     try { return localStorage.getItem(COLLAPSE_STORAGE_KEY) === "1"; } catch { return false; }
+  });
+  // Foldable menu groups: the group holding the current page is always open; the rest follow the user's own
+  // choice, remembered per browser. First visit: only Overview is open, so the whole menu fits without scrolling.
+  const [openGroups, setOpenGroups] = useState(() => {
+    try { const v = JSON.parse(localStorage.getItem(GROUPS_STORAGE_KEY) ?? "null"); if (Array.isArray(v)) return v; } catch { /* ignore */ }
+    return ["overview"];
+  });
+  const toggleGroup = (id) => setOpenGroups((prev) => {
+    const next = prev.includes(id) ? prev.filter((g) => g !== id) : [...prev, id];
+    try { localStorage.setItem(GROUPS_STORAGE_KEY, JSON.stringify(next)); } catch { /* private mode etc */ }
+    return next;
   });
   // Below the mobile breakpoint the sidebar is not a column at all: it is a labeled slide-over menu
   // (opened from the hamburger in the top bar) so the page gets the full phone width and every item
@@ -249,20 +261,31 @@ export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin,
         </button>
       )}
 
-      <div style={{ flex: 1, overflowY: "auto", overflowX: "hidden", padding: collapsed ? "0 8px" : "0 12px", display: "flex", flexDirection: "column", gap: collapsed ? 12 : 20 }}>
-        {groups.map((group) => (
+      <div style={{ flex: 1, overflowY: "auto", overflowX: "hidden", padding: collapsed ? "0 8px" : "0 12px", display: "flex", flexDirection: "column", gap: collapsed ? 12 : 8 }}>
+        {groups.map((group) => {
+          const hasActive = group.items.some((i) => i.id === tab);
+          const isOpen = collapsed || hasActive || openGroups.includes(group.id);
+          return (
           <div key={group.id}>
             {collapsed ? (
               <div style={{ height: 1, background: "rgba(255,255,255,.1)", margin: "0 4px 12px" }} />
             ) : (
-              <div style={{
-                fontFamily: "var(--clg-font-heading)", fontWeight: 700, fontSize: 9.5, letterSpacing: "0.15em",
-                color: "var(--clg-cool)", textTransform: "uppercase", padding: "0 12px 6px",
-              }}>
+              <button
+                type="button"
+                onClick={() => toggleGroup(group.id)}
+                aria-expanded={isOpen}
+                aria-label={`${group.label} menu`}
+                style={{
+                  display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", background: "none", border: "none", cursor: "pointer",
+                  fontFamily: "var(--clg-font-heading)", fontWeight: 700, fontSize: 10.5, letterSpacing: "0.15em",
+                  color: "var(--clg-cool)", textTransform: "uppercase", padding: isMobile ? "10px 12px" : "4px 12px 6px", textAlign: "left",
+                }}
+              >
                 {group.label}
-              </div>
+                {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </button>
             )}
-            {group.items.map((item) => {
+            {isOpen && group.items.map((item) => {
               const active = tab === item.id;
               return (
                 <button
@@ -284,7 +307,8 @@ export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin,
               );
             })}
           </div>
-        ))}
+          );
+        })}
       </div>
 
       <div style={{ padding: collapsed ? "14px 8px 0" : "14px 20px 0", marginTop: 12, borderTop: "1px solid rgba(255,255,255,.1)" }}>
