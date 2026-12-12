@@ -5,6 +5,7 @@ import { supabase } from "../../lib/supabaseClient";
 import { useUsersAdmin } from "../../hooks/useUsersAdmin";
 import { useDriverNames } from "../../hooks/useDriverNames";
 import { CATEGORIES } from "../../lib/categories";
+import BrainSettingsPanel from "../brain/BrainSettingsPanel";
 
 // Human-readable labels + a one-line description of what each role can
 // actually do -- the raw enum values (dispatcher/mechanic/admin) used to
@@ -751,6 +752,8 @@ function UsersPanel() {
 }
 
 export default function SettingsView() {
+  const [brainUserId, setBrainUserId] = useState(null);
+  useEffect(() => { supabase.auth.getUser().then(({ data }) => setBrainUserId(data?.user?.id ?? null)); }, []);
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [role, setRole] = useState("dispatcher");
@@ -881,6 +884,10 @@ export default function SettingsView() {
           Deactivate/Delete buttons aren't hidden off to the right. */}
       <div style={{ marginTop: 32, position: "relative", left: "50%", transform: "translateX(-50%)", width: "max(100%, min(1180px, calc(100vw - 310px)))" }}>
         <UsersPanel />
+      </div>
+
+      <div style={{ marginTop: 32 }}>
+        <BrainSettingsPanel userId={brainUserId} />
       </div>
     </div>
   );

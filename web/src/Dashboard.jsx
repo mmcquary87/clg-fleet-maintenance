@@ -18,6 +18,8 @@ import DriverSafetyView from "./components/driversafety/DriverSafetyView";
 import AccountabilityView from "./components/accountability/AccountabilityView";
 import CoachingView from "./components/coaching/CoachingView";
 import DevicesView from "./components/devices/DevicesView";
+import BrainView from "./components/brain/BrainView";
+import { useBrainAccess } from "./hooks/useBrain";
 import PlanningRecommendations from "./components/planning/PlanningRecommendations";
 import DispatchDriversView from "./components/dispatch/DispatchDriversView";
 import DispatchPressureView from "./components/dispatch/DispatchPressureView";
@@ -65,6 +67,7 @@ const PAGE_META = {
   driverSafety: { group: "Drivers", page: "Safety Scorecard" },
   accountability: { group: "Drivers", page: "Accountability" },
   coaching: { group: "Drivers", page: "Coaching" },
+  brain: { group: "Company Brain", page: "Leadership view" },
   devices: { group: "Fleet", page: "Devices" },
   planningRecommendations: { group: "Planning", page: "Recommendations" },
   dispatchDrivers: { group: "Dispatch", page: "Drivers" },
@@ -122,6 +125,8 @@ export default function Dashboard({ session }) {
   const navigate = (id) => { setTab(id); setMenuOpen(false); };
   const [woInitialCategory, setWoInitialCategory] = useState(null);
   const { profile, isAdmin, canUseMechanicQueue } = useProfile(session.user.id);
+  const brainAccess = useBrainAccess(session.user.id);
+  const canUseBrain = !!brainAccess?.page;
   const isMechanic = profile?.role === "mechanic";
   const isRecruiter = profile?.role === "recruiter";
   const isDriver = profile?.role === "driver";
@@ -182,7 +187,7 @@ export default function Dashboard({ session }) {
 
   return (
     <div className="app" style={{ display: "flex", minHeight: "100vh", background: "var(--clg-surface-subtle)" }}>
-      <Sidebar tab={effectiveTab} onNavigate={navigate} mobileOpen={menuOpen} onCloseMobile={() => setMenuOpen(false)} canUseMechanicQueue={canUseMechanicQueue} isAdmin={isAdmin} isMechanic={isMechanic} isRecruiter={isRecruiter} isDriver={isDriver} canUseDispatch={canUseDispatch} canUseCoaching={canUseCoaching} email={session.user.email} displayName={profile?.full_name?.trim() || null} />
+      <Sidebar tab={effectiveTab} onNavigate={navigate} mobileOpen={menuOpen} onCloseMobile={() => setMenuOpen(false)} canUseMechanicQueue={canUseMechanicQueue} isAdmin={isAdmin} isMechanic={isMechanic} isRecruiter={isRecruiter} isDriver={isDriver} canUseDispatch={canUseDispatch} canUseCoaching={canUseCoaching} canUseBrain={canUseBrain} email={session.user.email} displayName={profile?.full_name?.trim() || null} />
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
         <div style={{
@@ -247,6 +252,7 @@ export default function Dashboard({ session }) {
           {effectiveTab === "driverSafety" && <DriverSafetyView />}
           {effectiveTab === "accountability" && <AccountabilityView session={session} />}
           {effectiveTab === "coaching" && canUseCoaching && <CoachingView isAdmin={isAdmin} />}
+          {effectiveTab === "brain" && canUseBrain && <BrainView isOwner={!!brainAccess?.is_owner} panels={brainAccess?.panels} onNavigate={navigate} />}
           {effectiveTab === "devices" && <DevicesView canManage={isAdmin || ["dispatcher", "mechanic", "operations", "safety"].includes(profile?.role)} />}
           {effectiveTab === "planningRecommendations" && !isMechanic && <PlanningRecommendations />}
           {effectiveTab === "dispatchDrivers" && canUseDispatch && <DispatchDriversView />}
