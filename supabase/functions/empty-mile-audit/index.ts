@@ -7,6 +7,9 @@
 //   driven empty = Samsara miles - Alvys loaded miles;  difference = Alvys empty - driven empty (both shown raw).
 //   Flag = Samsara miles vs (Alvys loaded + empty) x the week's FLEET NORM (median Samsara/Alvys ratio): routed miles run below actual
 //   driving on every truck, so only trucks far from that norm are flagged.
+//   Trucks WITHOUT an ELD (Penske sub trucks, no samsara_vehicle_id) are audited by the TRAILER they haul: the trailer's Samsara GPS track
+//   between pickup and delivery (clipped to the week) vs Alvys loaded miles for that leg. Bobtail/empty-truck miles can't be seen from a trailer,
+//   so Alvys empty miles are shown for these trucks but not verified.
 // Runs Mondays 7 AM ET for the week just ended (pg_cron -> run_empty_mile_audit()), or on demand: POST { "week_start": "YYYY-MM-DD" } (a Monday)
 // by a signed-in user who can see the Payroll audit page. Secrets: ALVYS_CLIENT_ID/SECRET, SAMSARA_API, SUPABASE_SERVICE_ROLE_KEY.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -18,6 +21,24 @@ const RELEVANT_STATUSES = ["Delivered", "Completed", "Invoiced", "Paid"];
 const PICKUP_STATUSES = [...RELEVANT_STATUSES, "In Transit"];
 const PAGE_SIZE = 150, MAX_PAGES = 40, PAGE_GAP_MS = 300;
 const METERS_PER_MILE = 1609.344;
+const haversine = (a: number, b: number, c: number, d: number) => {
+  const R = 3958.8, rad = Math.PI / 180, dLat = (c - a) * rad, dLng = (d - b) * rad;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a * rad) * Math.cos(c * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+};
+// Distance along a GPS track between two instants. Skips standstill jitter (<0.03 mi) and impossible jumps (>120 mph).
+function trackMiles(points: { t: number; lat: number; lng: number }[], from: number, to: number) {
+  let miles = 0, prev: { t: number; lat: number; lng: number } | null = null;
+  for (const p of points) {
+    if (p.t < from || p.t > to) continue;
+    if (prev) {
+      const d = haversine(prev.lat, prev.lng, p.lat, p.lng), hrs = (p.t - prev.t) / 3600000;
+      if (d >= 0.03 && (hrs <= 0 || d / hrs <= 120)) miles += d;
+    }
+    prev = p;
+  }
+  return miles;
+}
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
@@ -86,6 +107,7 @@ Deno.serve(async (req) => {
     const { data: rules } = await admin.from("dispatch_rules").select("key, value_num").like("key", "payroll_audit.%");
     const rule = (k: string, d: number) => Number(rules?.find((r) => r.key === k)?.value_num ?? d);
     const minMiles = rule("payroll_audit.min_miles", 75), minPct = rule("payroll_audit.min_pct", 10), lowPct = rule("payroll_audit.samsara_low_pct", 50);
+    const ratioLow = rule("payroll_audit.trailer_ratio_low", 0.85), ratioHigh = rule("payroll_audit.trailer_ratio_high", 1.5);
 
     const { data: trucks, error: tErr } = await admin.from("units").select("id, number, alvys_asset_id, samsara_vehicle_id").eq("type", "Truck").not("alvys_asset_id", "is", null);
     if (tErr) throw tErr;
@@ -114,12 +136,16 @@ Deno.serve(async (req) => {
       if (!unit) continue; // carrier / owner-op trucks CLG doesn't run
       const share = loadedShare(t);
       if (share === null || (share === 0 && !pickedUpInWeek(t))) continue; // not in this week
-      const l = lines.get(t.Truck.Id) ?? { unit, drivers: new Set<string>(), trips: 0, missing: 0, loaded: 0, empty: 0, dropHooks: 0 };
+      const l = lines.get(t.Truck.Id) ?? { unit, drivers: new Set<string>(), trips: 0, missing: 0, loaded: 0, empty: 0, dropHooks: 0, legs: [] as any[] };
       l.trips += 1;
       const loaded = t.LoadedMileage?.Distance?.Value, empty = t.EmptyMileage?.Distance?.Value;
       if (typeof loaded !== "number" || typeof empty !== "number") l.missing += 1;
       l.loaded += typeof loaded === "number" ? loaded * share : 0;
       if (pickedUpInWeek(t)) l.empty += typeof empty === "number" ? empty : 0;
+      {
+        const a = Date.parse(t.PickedUpAt ?? t.PickupDate ?? ""), b = Date.parse(t.DeliveredAt ?? t.DeliveryDate ?? ""), trl = t.Trailer?.Id || t.TrailerIds?.[0];
+        if (trl && !Number.isNaN(a) && !Number.isNaN(b) && b > a && typeof loaded === "number") l.legs.push({ trailerAlvys: trl, from: Math.max(a, startMs), to: Math.min(b, endMs), loaded: loaded * share });
+      }
       for (const s of t.Stops ?? []) if (["Drop", "Hook", "Drop&Hook"].includes(s.LoadingType)) l.dropHooks += 1;
       for (const d of [t.Driver1?.Id, t.Driver2?.Id]) if (d) { l.drivers.add(d); driverIds.add(d); }
       lines.set(t.Truck.Id, l);
@@ -152,6 +178,59 @@ Deno.serve(async (req) => {
       }
     }
 
+    // Trucks with no ELD: measure the trailer they hauled instead.
+    const noEld = [...lines.values()].filter((l) => !l.unit.samsara_vehicle_id);
+    const trailerResult = new Map<string, { miles: number; loaded: number; legs: number; missingGps: number }>();
+    if (noEld.length > 0 && samsaraKey) {
+      const trailerAlvysIds = [...new Set(noEld.flatMap((l) => l.legs.map((g: any) => g.trailerAlvys)))];
+      const { data: tUnits } = trailerAlvysIds.length ? await admin.from("units").select("alvys_asset_id, number").in("alvys_asset_id", trailerAlvysIds) : { data: [] as any[] };
+      const numberOf = new Map((tUnits ?? []).map((u: any) => [u.alvys_asset_id, String(u.number)]));
+      // Samsara trailer id by trailer name (same name = unit number match samsara-sync uses).
+      const samsaraTrailerByName = new Map<string, string>();
+      let tAfter: string | undefined;
+      while (true) {
+        const u = new URL(`${SAMSARA_BASE}/fleet/trailers`); u.searchParams.set("limit", "512"); if (tAfter) u.searchParams.set("after", tAfter);
+        const res = await fetch(u, { headers: { Authorization: `Bearer ${samsaraKey}` } });
+        if (!res.ok) break;
+        const j = await res.json();
+        for (const tr of j.data ?? []) samsaraTrailerByName.set(String(tr.name), tr.id);
+        if (!j.pagination?.hasNextPage) break;
+        tAfter = j.pagination.endCursor;
+      }
+      const wantIds = [...new Set(trailerAlvysIds.map((a) => samsaraTrailerByName.get(numberOf.get(a) ?? "")).filter(Boolean))] as string[];
+      const tracks = new Map<string, { t: number; lat: number; lng: number }[]>();
+      for (let i = 0; i < wantIds.length; i += 20) {
+        let after: string | undefined;
+        while (true) {
+          const u = new URL(`${SAMSARA_BASE}/fleet/trailers/stats/history`);
+          u.searchParams.set("startTime", startUtc.toISOString()); u.searchParams.set("endTime", endUtc.toISOString());
+          u.searchParams.set("trailerIds", wantIds.slice(i, i + 20).join(",")); u.searchParams.set("types", "gps");
+          if (after) u.searchParams.set("after", after);
+          const res = await fetch(u, { headers: { Authorization: `Bearer ${samsaraKey}` } });
+          if (!res.ok) throw new Error(`Samsara trailer history failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
+          const j = await res.json();
+          for (const tr of j.data ?? []) {
+            const arr = tracks.get(tr.id) ?? [];
+            for (const g of tr.gps ?? []) if (typeof g.latitude === "number") arr.push({ t: Date.parse(g.time), lat: g.latitude, lng: g.longitude });
+            tracks.set(tr.id, arr);
+          }
+          if (!j.pagination?.hasNextPage) break;
+          after = j.pagination.endCursor;
+        }
+      }
+      for (const arr of tracks.values()) arr.sort((a, b) => a.t - b.t);
+      for (const l of noEld) {
+        let miles = 0, loaded = 0, legs = 0, missing = 0;
+        for (const g of l.legs) {
+          const sid = samsaraTrailerByName.get(numberOf.get(g.trailerAlvys) ?? "");
+          const pts = sid ? tracks.get(sid) : undefined;
+          if (!pts || pts.length < 2) { missing += 1; continue; }
+          miles += trackMiles(pts, g.from, g.to); loaded += g.loaded; legs += 1;
+        }
+        trailerResult.set(l.unit.number, { miles, loaded, legs, missingGps: missing });
+      }
+    }
+
     // Fleet norm: median Samsara / Alvys ratio over trucks with enough miles to be meaningful.
     const ratios = [...lines.values()].map((l) => ({ sam: samsaraMiles.get(l.unit.id), alv: l.loaded + l.empty }))
       .filter((x) => x.sam !== undefined && x.alv >= 300 && x.sam >= (lowPct / 100) * x.alv).map((x) => x.sam! / x.alv).sort((a, b) => a - b);
@@ -162,7 +241,14 @@ Deno.serve(async (req) => {
       const loaded = Math.round(l.loaded * 10) / 10, empty = Math.round(l.empty * 10) / 10;
       const reasons: string[] = [];
       let flag = false, excess: number | null = null;
-      if (sam === null) reasons.push("no_samsara");
+      const tr = trailerResult.get(l.unit.number);
+      let method: "samsara_truck" | "trailer_gps" | "none" = sam === null ? "none" : "samsara_truck";
+      if (sam === null && tr && tr.legs > 0) {
+        method = "trailer_gps"; reasons.push("trailer_method", "empty_unverifiable");
+        const ratio = tr.loaded > 0 ? tr.miles / tr.loaded : null;
+        if (ratio !== null && (ratio < ratioLow || ratio > ratioHigh)) { flag = true; reasons.push(ratio > ratioHigh ? "trailer_miles_high" : "trailer_miles_low"); }
+        if (tr.missingGps > 0) reasons.push("trailer_no_gps");
+      } else if (sam === null) reasons.push("no_samsara");
       else if (sam < (lowPct / 100) * (loaded + empty)) reasons.push("samsara_low");
       else {
         excess = Math.round((sam - (loaded + empty) * norm) * 10) / 10;
@@ -175,6 +261,7 @@ Deno.serve(async (req) => {
         driver_names: [...l.drivers].map((d: string) => nameOf.get(d) ?? d).join(", "), driver_count: l.drivers.size,
         trips: l.trips, trips_missing_miles: l.missing, alvys_loaded: loaded, alvys_empty: empty, samsara_miles: sam,
         norm_factor: Math.round(norm * 1000) / 1000, excess_vs_norm: excess,
+        method, trailer_miles: tr && tr.legs > 0 ? Math.round(tr.miles * 10) / 10 : null, trailer_alvys_loaded: tr && tr.legs > 0 ? Math.round(tr.loaded * 10) / 10 : null, trailer_legs: tr?.legs ?? 0,
         drop_hooks: l.dropHooks, flag, reasons, generated_at: new Date().toISOString(),
       };
     });

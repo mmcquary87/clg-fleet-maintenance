@@ -54,3 +54,7 @@ Built on the same Alvys-vs-Samsara comparison. **Read-only; changes no pay.** On
 - **Payroll workflow:** each line is marked Reviewed / Adjusted pay / No issue with a note, who and when; Download CSV for the payroll file. Page is limited to finance and admins by default (Settings → Page access can grant others; also enforced in the database).
 - **First run (week of Nov 30):** 34 CLG trucks, 15 flagged, 2 can't verify; paid empty 7,480 mi, loaded 55,449, Samsara 79,103.
 - Not covered: owner-operator and carrier trucks (not CLG units / no Samsara), pay rates (miles only, no dollars), and week boundaries for trips with no pickup/delivery time. Tests: `supabase/tests/empty_mile_audit_tests.sql`.
+
+### No-ELD trucks (Penske subs) — audited by trailer (added Dec 13)
+Trucks without an ELD have no Samsara miles, so the audit uses the **trailer they haul**: Samsara's GPS track for that trailer between pickup and delivery (clipped to the week) vs Alvys loaded miles for the leg. Empty / bobtail miles can't be seen from a trailer, so Alvys empty miles are shown but marked "can't verify". Ratio band 0.85–1.5 (Dispatch rules `payroll_audit.trailer_ratio_*`, starting values, not confirmed).
+First run (week of Nov 30): truck 522873 (5 legs) trailer GPS 2,560 mi vs Alvys loaded 2,357 = 1.09; truck 585351 (4 legs) 1,780 vs 1,613 = 1.10. Both consistent. The page also shows **Alvys total miles** (loaded + empty): fleet total 62,929 = 55,449 loaded + 7,480 empty (Samsara 79,103 on ELD trucks).
