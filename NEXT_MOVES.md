@@ -38,3 +38,11 @@ Watches Alvys and Samsara side by side. **Read-only** on both. Runs every 20 min
 - **Coverage (Dec 13):** of 75 trips in transit, 62 are on trucks that are not CLG units (carrier / owner-op / brokered) — Samsara can't confirm those; all 13 on CLG trucks had fresh positions for truck and trailer. Of 344 trailers, 110 have a Samsara position (the rest have no gateway or no recent report).
 - **First real result:** no flags in the last 8 days — every drop was followed by a different trailer in Alvys. Thresholds (2 mi, 0.3 mi, 45 min, 7 days) are Dispatch rules, starting values, not confirmed.
 - Not covered yet: drop-and-hook *within* one trip, trailers with no gateway, owner-operator trucks. Tests: `supabase/tests/trailer_audit_tests.sql`.
+
+### Loading-type watch (added Dec 13)
+OS now watches the Live / Hook / Drop / Drop&Hook field on every stop (`trailer_loading_audit()`), on top of flag A:
+- **C — trailer changed with no drop or hook:** previous trip ended Live, this trip starts Live, but the trailer is different (CLG trucks only).
+- **D — hook with no change:** trip starts at a Hook / Drop&Hook stop but the trailer is the same as the previous trip's and nothing was dropped (CLG trucks only).
+- **E — dropped but moved:** a Drop / Drop&Hook trailer that Samsara shows more than 2 miles from the drop stop within 12 hours (stop coordinates are stored from Dec 13 on).
+- A running count of stops by loading type (last 7 days, Dec 13: Live 478, Drop&Hook 29, Drop 10, Hook 4, none blank).
+- **First real result:** 46 trailer changes in 7 days; on CLG trucks 29, of which 17 had a drop/hook recorded and 12 did not (flag C). Carrier-truck rotations (17) are excluded. Moves are only created for trips still Dispatched / In Transit (4 today: trucks 3303, 3309, 3313, 6961).

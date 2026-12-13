@@ -1,7 +1,7 @@
 // trailer-audit-sync -- the "clg-trailer-audit" agent's data pull (every 20 minutes, pg_cron -> run_trailer_audit_sync()).
 // READ-ONLY on Alvys: copies each recent trip's assigned truck + trailer and its stops (loading type, arrived/departed) into
 // trip_trailer_assignments. The comparison with Samsara happens in the database (trailer_audit()). It writes nothing to Alvys,
-// Samsara, drivers or customers. It also stamps its own agents row so the team (and Company Brain) can see when it last ran.
+// Samsara, drivers or customers. Stops carry loading type (Live / Hook / Drop / Drop&Hook) and coordinates for the loading-type audit. It also stamps its own agents row so the team (and Company Brain) can see when it last ran.
 // Secrets: ALVYS_CLIENT_ID / ALVYS_CLIENT_SECRET, SUPABASE_SERVICE_ROLE_KEY.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
@@ -55,6 +55,7 @@ Deno.serve(async (req) => {
       stops: (t.Stops ?? []).map((s: any) => ({
         type: s.StopType, loading: s.LoadingType ?? null, name: s.CompanyName ?? null, city: s.Address?.City ?? null, state: s.Address?.State ?? null,
         arrived: s.ArrivedAt ?? null, departed: s.DepartedAt ?? null,
+        lat: s.Coordinates?.Latitude ? parseFloat(s.Coordinates.Latitude) : null, lng: s.Coordinates?.Longitude ? parseFloat(s.Coordinates.Longitude) : null,
       })),
       synced_at: new Date().toISOString(),
     })).filter((r) => r.alvys_trip_id);
@@ -63,8 +64,11 @@ Deno.serve(async (req) => {
       if (error) throw new Error(`upsert failed: ${error.message}`);
     }
     // Any flag the audit finds becomes a Next move for dispatch to check (internal note only -- nothing is sent to anyone).
-    const { data: moves, error: mErr } = await admin.rpc("generate_trailer_moves");
+    const { data: moves1, error: mErr } = await admin.rpc("generate_trailer_moves");
     if (mErr) console.error("generate_trailer_moves failed:", mErr.message);
+    const { data: moves2, error: m2Err } = await admin.rpc("generate_trailer_loading_moves");
+    if (m2Err) console.error("generate_trailer_loading_moves failed:", m2Err.message);
+    const moves = (moves1 ?? 0) + (moves2 ?? 0);
     await stamp("ok");
     return json({ ok: true, trips: rows.length, withTrailer: rows.filter((r) => r.trailer_alvys_id).length, newMoves: moves ?? 0 });
   } catch (e) {

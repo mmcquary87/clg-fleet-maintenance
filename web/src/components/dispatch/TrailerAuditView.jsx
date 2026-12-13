@@ -17,7 +17,11 @@ function Stat({ label, value, note }) {
 }
 
 export default function TrailerAuditView() {
-  const { audit, coverage, agent, loading, error, reload } = useTrailerAudit();
+  const { audit, coverage, loadingAudit, agent, loading, error, reload } = useTrailerAudit();
+  const noDH = loadingAudit?.changed_without_drop_hook ?? [];
+  const hookSame = loadingAudit?.hook_same_trailer ?? [];
+  const moved = loadingAudit?.dropped_but_moved ?? [];
+  const counts = loadingAudit?.loading_counts ?? {};
   const same = audit?.same_trailer_after_drop ?? [];
   const gap = audit?.alvys_vs_samsara ?? [];
   const denied = audit?.error === "no_access";
@@ -44,6 +48,7 @@ export default function TrailerAuditView() {
             <Stat label="Same trailer after a drop" value={same.length} note={`last ${audit.rules?.lookback_days} days`} />
             <Stat label="Alvys vs Samsara mismatch" value={gap.length} note={`over ${audit.rules?.max_gap_miles} mi from the truck`} />
             <Stat label="Trips checked side by side" value={coverage?.verifiable} note={`of ${coverage?.in_transit ?? "—"} in transit`} />
+            <Stat label="Changed with no drop/hook" value={noDH.length} note="CLG trucks, Live to Live" />
             <Stat label="On non-CLG trucks" value={coverage?.not_clg_truck} note="carrier / owner-op / brokered: not in Samsara" />
           </div>
 
@@ -72,6 +77,30 @@ export default function TrailerAuditView() {
                 { key: "gap", label: "Samsara: that trailer is" },
                 { key: "likely", label: "Samsara shows with the truck" },
               ]} rows={gap.map((r) => ({ load: r.load, truck: r.truck, alvys: `Trailer ${r.alvys_trailer}`, gap: `${r.gap_miles} mi from the truck`, likely: r.samsara_trailer ? `Trailer ${r.samsara_trailer}` : "no trailer within range" }))} />
+            )}
+          </Card>
+
+          <Card style={{ marginBottom: 16 }}>
+            <div style={{ fontFamily: "var(--clg-font-heading)", fontWeight: 700, color: "var(--clg-navy)", marginBottom: 4 }}>Loading type: Live / Hook / Drop / Drop&amp;Hook</div>
+            <div style={{ ...small, marginBottom: 8 }}>Stops in the last {audit.rules?.lookback_days} days: {Object.entries(counts).map(([k, n]) => `${k} ${n}`).join(" · ") || "none"}. CLG trucks only for the first two checks.</div>
+            <div style={{ fontWeight: 600, fontSize: 13.5, margin: "6px 0" }}>Trailer changed with no drop or hook recorded</div>
+            {noDH.length === 0 ? <EmptyState>None.</EmptyState> : (
+              <Table mobile="cards" columns={[
+                { key: "load", label: "Load", primary: true }, { key: "truck", label: "Truck" }, { key: "chg", label: "Trailer change" },
+                { key: "types", label: "Previous ended / this started" }, { key: "st", label: "Trip" },
+              ]} rows={noDH.map((r) => ({ load: `${r.prev_load} → ${r.load}`, truck: r.truck ?? "—", chg: `${r.prev_trailer ?? "?"} → ${r.trailer ?? "none"}`, types: `${r.prev_end} / ${r.start}`, st: <StatusPill tone="neutral">{r.status}</StatusPill> }))} />
+            )}
+            <div style={{ fontWeight: 600, fontSize: 13.5, margin: "14px 0 6px" }}>Hook stop, but the trailer didn't change</div>
+            {hookSame.length === 0 ? <EmptyState>None.</EmptyState> : (
+              <Table mobile="cards" columns={[
+                { key: "load", label: "Load", primary: true }, { key: "truck", label: "Truck" }, { key: "trailer", label: "Trailer (both loads)" }, { key: "types", label: "Previous ended / this started" },
+              ]} rows={hookSame.map((r) => ({ load: `${r.prev_load} → ${r.load}`, truck: r.truck ?? "—", trailer: r.trailer ?? "—", types: `${r.prev_end} / ${r.start}` }))} />
+            )}
+            <div style={{ fontWeight: 600, fontSize: 13.5, margin: "14px 0 6px" }}>Dropped trailer isn't where Alvys says (Samsara)</div>
+            {moved.length === 0 ? <EmptyState>None in the last {loadingAudit?.rules?.drop_check_hours} hours.</EmptyState> : (
+              <Table mobile="cards" columns={[
+                { key: "load", label: "Load", primary: true }, { key: "trailer", label: "Trailer" }, { key: "drop", label: "Dropped at" }, { key: "gap", label: "Samsara shows it" },
+              ]} rows={moved.map((r) => ({ load: r.load, trailer: r.trailer, drop: `${r.drop_place || "—"} (${r.loading})`, gap: `${r.gap_miles} mi away` }))} />
             )}
           </Card>
 
