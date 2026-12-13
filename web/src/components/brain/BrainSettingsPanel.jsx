@@ -74,10 +74,8 @@ function Inner() {
           </div>
         ))}
         <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap", alignItems: "center" }}>
-          <Select value={addUser} onChange={(e) => setAddUser(e.target.value)} aria-label="Add a user" style={{ minWidth: 220 }}>
-            <option value="">Add a user…</option>
-            {without.map((u) => <option key={u.user_id} value={u.user_id}>{u.full_name || u.email} ({u.role})</option>)}
-          </Select>
+          <Select value={addUser} onChange={(e) => setAddUser(e.target.value)} aria-label="Add a user" style={{ minWidth: 220 }}
+            placeholder="Add a user…" options={without.map((u) => ({ value: u.user_id, label: `${u.full_name || u.email} (${u.role})` }))} />
           <Button size="sm" disabled={!addUser || busy} onClick={() => act(async () => { const e = await a.setAccess(addUser, "page", true); if (!e) setAddUser(""); return e; })}>Give page access</Button>
         </div>
       </Section>
@@ -113,10 +111,8 @@ function Inner() {
           </div>
         ))}
         <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap", alignItems: "center" }}>
-          <Select value={exKind} onChange={(e) => setExKind(e.target.value)} aria-label="Kind of name" style={{ width: 130 }}>
-            <option value="driver">Driver</option>
-            <option value="customer">Customer</option>
-          </Select>
+          <Select value={exKind} onChange={(e) => setExKind(e.target.value)} aria-label="Kind of name" style={{ width: 130 }}
+            options={[{ value: "driver", label: "Driver" }, { value: "customer", label: "Customer" }]} />
           <Input value={exName} onChange={(e) => setExName(e.target.value)} placeholder="Name to leave out" aria-label="Name to leave out" style={{ width: 240 }} />
           <Button size="sm" disabled={!exName.trim() || busy} onClick={() => act(async () => { const e = await a.addExclusion(exKind, exName.trim()); if (!e) setExName(""); return e; })}>Add</Button>
         </div>

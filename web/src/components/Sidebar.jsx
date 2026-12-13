@@ -124,7 +124,7 @@ function iconButtonStyle() {
   };
 }
 
-export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin, isMechanic, isRecruiter, isDriver, canUseDispatch, canUseCoaching, canUseBrain, email, displayName, mobileOpen = false, onCloseMobile }) {
+export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin, isMechanic, isRecruiter, isDriver, canUseDispatch, canUseCoaching, canUseBrain, pageAccess, email, displayName, mobileOpen = false, onCloseMobile }) {
   const [collapsedPreference, setCollapsedPreference] = useState(() => {
     try { return localStorage.getItem(COLLAPSE_STORAGE_KEY) === "1"; } catch { return false; }
   });
@@ -194,11 +194,15 @@ export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin,
   // Company Brain: its own group, shown only to users with brain_access 'page' (v1: the owner). Enforced in the database too.
   const BRAIN_GROUP = { id: "brain", label: "Company Brain", items: [{ id: "brain", label: "Company Brain", Icon: Brain }] };
   const baseWithBrain = canUseBrain ? [...withMechanic, BRAIN_GROUP] : withMechanic;
+  // Per-person page switches (Settings -> Page access): hide any item an admin has turned off for this user.
+  const pageKeyOf = (groupId, itemId) => (groupId === "recruiting" ? "recruiting" : itemId === "planningRecommendations" ? "planning" : itemId.startsWith("dispatch") ? "dispatch" : itemId);
+  const applyPageAccess = (list) => (!pageAccess ? list
+    : list.map((g) => ({ ...g, items: g.items.filter((i) => g.id === "brain" || pageAccess[pageKeyOf(g.id, i.id)] !== false) })).filter((g) => g.items.length > 0));
   const groups = isDriver && !isAdmin
     ? [DRIVER_GROUP]
     : isRecruiter && !isAdmin
       ? [RECRUITING_GROUP]
-      : isAdmin ? [...baseWithBrain, RECRUITING_GROUP] : baseWithBrain;
+      : applyPageAccess(isAdmin ? [...baseWithBrain, RECRUITING_GROUP] : baseWithBrain);
 
   const shellStyle = isMobile
     ? {

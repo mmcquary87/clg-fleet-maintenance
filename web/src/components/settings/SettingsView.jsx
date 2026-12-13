@@ -6,6 +6,7 @@ import { useUsersAdmin } from "../../hooks/useUsersAdmin";
 import { useDriverNames } from "../../hooks/useDriverNames";
 import { CATEGORIES } from "../../lib/categories";
 import BrainSettingsPanel from "../brain/BrainSettingsPanel";
+import PageAccessPanel from "./PageAccessPanel";
 
 // Human-readable labels + a one-line description of what each role can
 // actually do -- the raw enum values (dispatcher/mechanic/admin) used to
@@ -884,6 +885,10 @@ export default function SettingsView() {
           Deactivate/Delete buttons aren't hidden off to the right. */}
       <div style={{ marginTop: 32, position: "relative", left: "50%", transform: "translateX(-50%)", width: "max(100%, min(1180px, calc(100vw - 310px)))" }}>
         <UsersPanel />
+      </div>
+
+      <div style={{ marginTop: 32 }}>
+        <PageAccessPanel />
       </div>
 
       <div style={{ marginTop: 32 }}>

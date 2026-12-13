@@ -62,9 +62,9 @@ function AddForm({ onAdd, onClose }) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 8 }}>
         <Input placeholder="What needs to happen?" value={f.title} onChange={set("title")} aria-label="Title" />
         <Input placeholder="Who (name)" value={f.recipient_name} onChange={set("recipient_name")} aria-label="Who" />
-        <Select value={f.audience} onChange={set("audience")} aria-label="Audience"><option value="customer">Customer</option><option value="driver">Driver</option><option value="vendor">Vendor</option><option value="internal">Internal</option></Select>
-        <Select value={f.channel} onChange={set("channel")} aria-label="Channel"><option value="email">Email</option><option value="text">Text</option><option value="teams">Teams</option><option value="call">Call</option></Select>
-        <Select value={f.priority} onChange={set("priority")} aria-label="Priority"><option value={1}>Do first</option><option value={2}>Normal</option><option value={3}>Later</option></Select>
+        <Select value={f.audience} onChange={set("audience")} aria-label="Audience" options={[{ value: "customer", label: "Customer" }, { value: "driver", label: "Driver" }, { value: "vendor", label: "Vendor" }, { value: "internal", label: "Internal" }]} />
+        <Select value={f.channel} onChange={set("channel")} aria-label="Channel" options={[{ value: "email", label: "Email" }, { value: "text", label: "Text" }, { value: "teams", label: "Teams" }, { value: "call", label: "Call" }]} />
+        <Select value={f.priority} onChange={set("priority")} aria-label="Priority" options={[{ value: 1, label: "Do first" }, { value: 2, label: "Normal" }, { value: 3, label: "Later" }]} />
       </div>
       <textarea style={{ ...field, minHeight: 90, marginTop: 8 }} placeholder="Message draft" value={f.body} onChange={set("body")} aria-label="New message draft" />
       {err && <Alert tone="critical" style={{ marginTop: 8 }}>{err}</Alert>}

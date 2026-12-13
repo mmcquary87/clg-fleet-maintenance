@@ -25,3 +25,7 @@ OS proposes the next action and drafts the message; a person reviews, sends and 
 8. **No agent run log** (Brain "Agent jobs today" is a placeholder). *Design:* each scheduled job writes a row (job, start, status, result count); Brain and an "Automations" page read it.
 9. **Spare devices on hand** are not in Samsara (Devices shows 0 in stock until the shop counts). *Design:* "Receive a batch" entry or Samsara export import.
 10. **Sidebar and page length.** Menu now folds; long pages (Brain) could use tabs. *Design:* compact summary row + tabs per panel if still too long.
+
+## Per-user page access (Settings → Page access)
+Role sets each person's default pages; an admin can switch any page on/off for one person (custom shows in the panel; Reset returns to the role default; admins can't change their own). Changes are logged in `page_access_log`.
+Blocked in the database (not just hidden): Dispatch screens + Next moves (`dispatch_can_view()`), Coaching (`coaching_can_view()`), Insurance (`insurance_filings` restrictive policy). Other pages are hidden from the menu and page only, because they share tables (e.g. work orders feed Board, Spend and Work orders). Company Brain keeps its own switches. Tests: `supabase/tests/page_access_tests.sql`.

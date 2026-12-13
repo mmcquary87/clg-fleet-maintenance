@@ -20,6 +20,7 @@ import CoachingView from "./components/coaching/CoachingView";
 import DevicesView from "./components/devices/DevicesView";
 import BrainView from "./components/brain/BrainView";
 import { useBrainAccess } from "./hooks/useBrain";
+import { useMyPages } from "./hooks/usePageAccess";
 import PlanningRecommendations from "./components/planning/PlanningRecommendations";
 import DispatchDriversView from "./components/dispatch/DispatchDriversView";
 import DispatchPressureView from "./components/dispatch/DispatchPressureView";
@@ -126,16 +127,19 @@ export default function Dashboard({ session }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = (id) => { setTab(id); setMenuOpen(false); };
   const [woInitialCategory, setWoInitialCategory] = useState(null);
-  const { profile, isAdmin, canUseMechanicQueue } = useProfile(session.user.id);
+  const { profile, isAdmin, canUseMechanicQueue: roleMechanicQueue } = useProfile(session.user.id);
   const brainAccess = useBrainAccess(session.user.id);
+  const pages = useMyPages(session.user.id);
+  const canUseMechanicQueue = pages ? !!pages.mechanic : roleMechanicQueue;
+  const staffPages = pages;
   const canUseBrain = !!brainAccess?.page;
   const isMechanic = profile?.role === "mechanic";
   const isRecruiter = profile?.role === "recruiter";
   const isDriver = profile?.role === "driver";
   // Dispatch screens are for planners: dispatcher / operations / admin (the data views enforce it too).
-  const canUseDispatch = isAdmin || profile?.role === "dispatcher" || profile?.role === "operations";
+  const canUseDispatch = pages ? !!pages.dispatch : isAdmin || profile?.role === "dispatcher" || profile?.role === "operations";
   // Coaching shows driver scores: same roles that may read the drivers table (admin / dispatcher / safety).
-  const canUseCoaching = isAdmin || profile?.role === "dispatcher" || profile?.role === "safety";
+  const canUseCoaching = pages ? !!pages.coaching : isAdmin || profile?.role === "dispatcher" || profile?.role === "safety";
   // A pure recruiter account (not also admin) only ever sees the
   // Recruiting nav group (Sidebar enforces that), so pin its content here
   // too regardless of what's in localStorage/state -- otherwise a stale
@@ -144,11 +148,16 @@ export default function Dashboard({ session }) {
   // recruiter shouldn't have access to. Within the recruiting tabs
   // themselves, navigation works normally. A driver account gets the same
   // treatment, pinned to its own single page instead.
-  const effectiveTab = isRecruiter && !isAdmin && !RECRUITER_TABS.includes(tab)
+  const effectiveTab0 = isRecruiter && !isAdmin && !RECRUITER_TABS.includes(tab)
     ? "recruitingHome"
     : isDriver && !DRIVER_TABS.includes(tab)
       ? "myHomeTime"
       : tab;
+  // An admin can switch a page off for one person (Settings -> Page access): show a notice instead of the page.
+  const tabPageKey = effectiveTab0 === "planningRecommendations" ? "planning" : effectiveTab0.startsWith("dispatch") ? "dispatch"
+    : RECRUITER_TABS.includes(effectiveTab0) ? "recruiting" : effectiveTab0;
+  const pageBlocked = !!pages && !isDriver && !(isRecruiter && !isAdmin) && pages[tabPageKey] === false;
+  const effectiveTab = pageBlocked ? "noAccess" : effectiveTab0;
   const [recruitingLeadsFilter, setRecruitingLeadsFilter] = useState(null);
   const [onboardingFilter, setOnboardingFilter] = useState(null);
   const [selectedCampaignId, setSelectedCampaignId] = useState(null);
@@ -189,7 +198,7 @@ export default function Dashboard({ session }) {
 
   return (
     <div className="app" style={{ display: "flex", minHeight: "100vh", background: "var(--clg-surface-subtle)" }}>
-      <Sidebar tab={effectiveTab} onNavigate={navigate} mobileOpen={menuOpen} onCloseMobile={() => setMenuOpen(false)} canUseMechanicQueue={canUseMechanicQueue} isAdmin={isAdmin} isMechanic={isMechanic} isRecruiter={isRecruiter} isDriver={isDriver} canUseDispatch={canUseDispatch} canUseCoaching={canUseCoaching} canUseBrain={canUseBrain} email={session.user.email} displayName={profile?.full_name?.trim() || null} />
+      <Sidebar tab={effectiveTab} onNavigate={navigate} mobileOpen={menuOpen} onCloseMobile={() => setMenuOpen(false)} canUseMechanicQueue={canUseMechanicQueue} isAdmin={isAdmin} isMechanic={isMechanic} isRecruiter={isRecruiter} isDriver={isDriver} canUseDispatch={canUseDispatch} canUseCoaching={canUseCoaching} canUseBrain={canUseBrain} pageAccess={staffPages} email={session.user.email} displayName={profile?.full_name?.trim() || null} />
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
         <div style={{
@@ -231,6 +240,7 @@ export default function Dashboard({ session }) {
         </div>
 
         <div style={{ flex: 1 }}>
+          {effectiveTab === "noAccess" && <div style={{ padding: 40, textAlign: "center", color: "var(--clg-text-muted)" }}>You don't have access to this page. Ask an admin if you need it.</div>}
           {effectiveTab === "board" && <Board onGoToUnits={() => setTab("units")} />}
           {effectiveTab === "tracking" && <TrackingView />}
           {effectiveTab === "reloads" && <ReloadsView />}
