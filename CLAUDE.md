@@ -52,6 +52,8 @@ traditionally-hosted server/API layer.
   and the coaching log; generated every Monday 8 AM Eastern.
 - `DEVICES.md` — device inventory (Fleet → Devices): ELDs, trailer asset gateways and trailer sensors, their assignment
   history, and the Samsara import.
+- `NEXT_MOVES.md` — Dispatch → Next moves (OS-drafted messages/actions for a person to send, Teams nudge) and the list of
+  known gaps in OS with design suggestions.
 - `COMPANY_BRAIN.md` — the Company Brain leadership page (nav: Company Brain): what's built, assumptions, access model;
   spec in `docs/COMPANY_BRAIN_SPEC.md`. Owner-only in v1; read-only.
 - `RECRUITING.md` — the Owner-Operator Recruiting subsystem's handover doc

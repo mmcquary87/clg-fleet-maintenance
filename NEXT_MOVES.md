@@ -1,0 +1,60 @@
+# Next moves, and gaps in OS (with design suggestions)
+
+## Next moves (Dispatch → Next moves) — built
+OS proposes the next action and drafts the message; a person reviews, sends and marks it. **OS never contacts a driver, customer or vendor.**
+- Table `next_moves` (kind, audience, recipient, channel, subject/body draft, priority, status open → sent → done/dismissed, who/when). Changes go through `next_move_*` functions; direct writes are revoked.
+- **Rule 1 (live): empty driver + repeat repairs.** Driver is empty (no load, not on home time) and the truck has N+ repair work orders in D days → "Send {driver} to a PM / service stop" with a text draft. N = 3, D = 7 are Dispatch rules (`nextmoves.repair_visits`, `nextmoves.repair_days`), **starting values, not confirmed** — edit in Dispatch → Rules.
+- **Manual moves:** "Add a move" in the page (or Claude adds one on request). Seeded Dec 13 from Michael: Rincon empties request; Kamps/Kroger-over-limit update. Contacts are blank until entered.
+- **Teams nudge:** `next-moves-run` (every 15 min) creates rule moves and posts new open ones to Teams once each. Needs the `TEAMS_WEBHOOK_URL` secret in Supabase → Edge Functions → Secrets (same one `dispatch-teams-alerts` uses). Without it nothing is posted.
+- Roy (truck 5237, empty in Jacksonville, 7 repair work orders since Dec 8) is the first rule-generated move. "Xpress Lube" is not a vendor in OS yet (Love's is, as dozens of duplicate rows).
+
+### Path to auto-communication (the goal)
+1. **Now:** draft in OS, human sends, OS records who sent what.
+2. **Contacts:** a customer/vendor contact book so drafts arrive addressed (gap 2 below).
+3. **Send channel:** Microsoft Graph (Outlook) app, keys entered by Michael in Supabase only; send-as a shared mailbox. Messages log to `next_moves` (sent_at/by).
+4. **Auto-send per kind, opt-in:** start with low-risk kinds (e.g. internal Teams reminders, empties requests to one named contact), keep a "hold for review" default, and an undo window. Driver texts and anything touching money stay human-sent until trusted.
+
+## Gaps in OS (seen while building) and suggested design
+1. **No trailer pool / empties tracking.** OS has no record of who holds our trailers (Rincon ~10), per-customer trailer limits (Kroger over by 1) or empties wanted. *Design:* a "Trailer pool" page: rows = location/customer, columns = holding, empty, limit, over/under; fed from Samsara trailer locations + a short manual count; each over/under raises a Next move.
+2. **No customer/vendor contact book for operations.** Drafts can't be addressed. *Design:* contacts per customer/vendor (name, role, email, phone, preferred channel), reused by Next moves and the Brain; Recruiting contacts are a separate thing.
+3. **Vendor list is messy.** Dozens of "Love's NNN" duplicates, no Xpress Lube. *Design:* vendor merge tool + a "service stops" list (name, city, services, hours) so a driver move can name a specific stop near the truck.
+4. **No repeat-repair signal.** Truck 5237 had 7 repair work orders in 6 days with no flag anywhere. *Design:* "Unit health" strip on Units and the Board: repair visits in 7/30 days, open items, last PM date; also feeds Next moves.
+5. **No outbound message log.** Nothing records what was sent to whom. *Design:* use `next_moves` as the log; show history on the driver/customer/unit pages.
+6. **No customer ID in Alvys loads** (names only) — customer matching is by name (Brain, exclusions). *Design:* a customer master table with aliases once CapLog's customers are in Alvys.
+7. **Brokerage has no carrier cost / margin** — margin shows Pending. *Design:* carrier-pay field per load (import or entry) before margin is computed.
+8. **No agent run log** (Brain "Agent jobs today" is a placeholder). *Design:* each scheduled job writes a row (job, start, status, result count); Brain and an "Automations" page read it.
+9. **Spare devices on hand** are not in Samsara (Devices shows 0 in stock until the shop counts). *Design:* "Receive a batch" entry or Samsara export import.
+10. **Sidebar and page length.** Menu now folds; long pages (Brain) could use tabs. *Design:* compact summary row + tabs per panel if still too long.
+
+## Per-user page access (Settings → Page access)
+Role sets each person's default pages; an admin can switch any page on/off for one person (custom shows in the panel; Reset returns to the role default; admins can't change their own). Changes are logged in `page_access_log`.
+Blocked in the database (not just hidden): Dispatch screens + Next moves (`dispatch_can_view()`), Coaching (`coaching_can_view()`), Insurance (`insurance_filings` restrictive policy). Other pages are hidden from the menu and page only, because they share tables (e.g. work orders feed Board, Spend and Work orders). Company Brain keeps its own switches. Tests: `supabase/tests/page_access_tests.sql`.
+
+## Trailer audit agent (Dispatch → Trailer audit) — `clg-trailer-audit`
+Watches Alvys and Samsara side by side. **Read-only** on both. Runs every 20 minutes (`trailer-audit-sync`: copies each recent Alvys trip's truck, trailer and stops — loading type, arrived/departed — into `trip_trailer_assignments`; the comparison with Samsara positions runs in the database, `trailer_audit()`).
+- **Flag A — same trailer after a drop:** a truck's trip ended at a Drop / Drop&Hook stop and the truck left, but its next trip in Alvys lists the same trailer.
+- **Flag B — Alvys vs Samsara:** an In Transit trip whose Alvys trailer is more than 2 miles from the truck in Samsara; a different trailer right next to the truck is shown as the likely real one.
+- Each flag becomes an internal Next move (once). The agent is registered in `agents` and stamps its last run, so Company Brain shows it.
+- **Coverage (Dec 13):** of 75 trips in transit, 62 are on trucks that are not CLG units (carrier / owner-op / brokered) — Samsara can't confirm those; all 13 on CLG trucks had fresh positions for truck and trailer. Of 344 trailers, 110 have a Samsara position (the rest have no gateway or no recent report).
+- **First real result:** no flags in the last 8 days — every drop was followed by a different trailer in Alvys. Thresholds (2 mi, 0.3 mi, 45 min, 7 days) are Dispatch rules, starting values, not confirmed.
+- Not covered yet: drop-and-hook *within* one trip, trailers with no gateway, owner-operator trucks. Tests: `supabase/tests/trailer_audit_tests.sql`.
+
+### Loading-type watch (added Dec 13)
+OS now watches the Live / Hook / Drop / Drop&Hook field on every stop (`trailer_loading_audit()`), on top of flag A:
+- **C — trailer changed with no drop or hook:** previous trip ended Live, this trip starts Live, but the trailer is different (CLG trucks only).
+- **D — hook with no change:** trip starts at a Hook / Drop&Hook stop but the trailer is the same as the previous trip's and nothing was dropped (CLG trucks only).
+- **E — dropped but moved:** a Drop / Drop&Hook trailer that Samsara shows more than 2 miles from the drop stop within 12 hours (stop coordinates are stored from Dec 13 on).
+- A running count of stops by loading type (last 7 days, Dec 13: Live 478, Drop&Hook 29, Drop 10, Hook 4, none blank).
+- **First real result:** 46 trailer changes in 7 days; on CLG trucks 29, of which 17 had a drop/hook recorded and 12 did not (flag C). Carrier-truck rotations (17) are excluded. Moves are only created for trips still Dispatched / In Transit (4 today: trucks 3303, 3309, 3313, 6961).
+
+## Weekly empty-mile audit for payroll (Drivers → Empty-mile audit) — `empty-mile-audit`
+Built on the same Alvys-vs-Samsara comparison. **Read-only; changes no pay.** One line per CLG truck per week (Mon–Sun, Eastern), built Mondays 7 AM ET for the week just ended (or "Rebuild this week").
+- **Alvys side:** trip loaded miles (prorated over the days the trip spans, so only miles inside the week count) and empty miles (counted in the week of pickup — what drivers are paid on). **Samsara side:** each truck's actual distance driven (fuel-energy report, same source as `samsara-miles`).
+- **Flagging:** Alvys miles are routed, so every truck drives more than Alvys shows (Dec 7 run: Samsara 24% above Alvys fleet-wide). Lines are compared with the week's fleet norm (median Samsara/Alvys ratio); flagged when 75+ miles and 10%+ away from it, or a trip has no miles. Raw "driven empty" and "difference" columns are kept for payroll. Trucks with no Samsara data (owner-op trucks 585351, 522873) or Samsara far below Alvys show as "can't verify". Limits are Dispatch rules (`payroll_audit.*`), **starting values, not confirmed**.
+- **Payroll workflow:** each line is marked Reviewed / Adjusted pay / No issue with a note, who and when; Download CSV for the payroll file. Page is limited to finance and admins by default (Settings → Page access can grant others; also enforced in the database).
+- **First run (week of Nov 30):** 34 CLG trucks, 15 flagged, 2 can't verify; paid empty 7,480 mi, loaded 55,449, Samsara 79,103.
+- Not covered: owner-operator and carrier trucks (not CLG units / no Samsara), pay rates (miles only, no dollars), and week boundaries for trips with no pickup/delivery time. Tests: `supabase/tests/empty_mile_audit_tests.sql`.
+
+### No-ELD trucks (Penske subs) — audited by trailer (added Dec 13)
+Trucks without an ELD have no Samsara miles, so the audit uses the **trailer they haul**: Samsara's GPS track for that trailer between pickup and delivery (clipped to the week) vs Alvys loaded miles for the leg. Empty / bobtail miles can't be seen from a trailer, so Alvys empty miles are shown but marked "can't verify". Ratio band 0.85–1.5 (Dispatch rules `payroll_audit.trailer_ratio_*`, starting values, not confirmed).
+First run (week of Nov 30): truck 522873 (5 legs) trailer GPS 2,560 mi vs Alvys loaded 2,357 = 1.09; truck 585351 (4 legs) 1,780 vs 1,613 = 1.10. Both consistent. The page also shows **Alvys total miles** (loaded + empty): fleet total 62,929 = 55,449 loaded + 7,480 empty (Samsara 79,103 on ELD trucks).

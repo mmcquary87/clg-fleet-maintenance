@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import {
   LayoutGrid, MapPin, RefreshCw, BarChart3, ClipboardList, CircleDollarSign, Truck, Briefcase, User, Wrench,
   Settings, LogOut, ChevronsLeft, ChevronsRight, Shield, ShieldAlert, ClipboardCheck, UserPlus, FileCheck2, Home, Megaphone, ListChecks,
-  Building2, Contact, Gavel, CalendarClock, Mail, Route, Users, Gauge, Eraser, SlidersHorizontal, Link2, X, Target, Cpu, Brain, ChevronDown, ChevronRight,
+  Building2, Contact, Gavel, CalendarClock, Mail, Route, Users, Gauge, Eraser, SlidersHorizontal, Link2, X, Target, Cpu, Brain, ChevronDown, ChevronRight, Send, ArrowLeftRight, Calculator,
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useIsMobile } from "../hooks/useIsMobile";
@@ -56,6 +56,7 @@ const NAV_GROUPS = [
       { id: "driverSafety", label: "Safety Scorecard", Icon: ShieldAlert },
       { id: "accountability", label: "Accountability", Icon: Gavel },
       { id: "coaching", label: "Coaching", Icon: Target },
+      { id: "payrollAudit", label: "Empty-mile audit", Icon: Calculator },
     ],
   },
   // Recommendations from the externally-run freight-planning agent team
@@ -74,6 +75,8 @@ const NAV_GROUPS = [
   {
     id: "dispatch", label: "Dispatch",
     items: [
+      { id: "dispatchMoves", label: "Next moves", Icon: Send },
+      { id: "dispatchTrailers", label: "Trailer audit", Icon: ArrowLeftRight },
       { id: "dispatchDrivers", label: "Drivers", Icon: Users },
       { id: "dispatchPressure", label: "Pressure", Icon: Gauge },
       { id: "dispatchChains", label: "Chains", Icon: Link2 },
@@ -123,7 +126,7 @@ function iconButtonStyle() {
   };
 }
 
-export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin, isMechanic, isRecruiter, isDriver, canUseDispatch, canUseCoaching, canUseBrain, email, displayName, mobileOpen = false, onCloseMobile }) {
+export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin, isMechanic, isRecruiter, isDriver, canUseDispatch, canUseCoaching, canUseBrain, pageAccess, email, displayName, mobileOpen = false, onCloseMobile }) {
   const [collapsedPreference, setCollapsedPreference] = useState(() => {
     try { return localStorage.getItem(COLLAPSE_STORAGE_KEY) === "1"; } catch { return false; }
   });
@@ -193,11 +196,17 @@ export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin,
   // Company Brain: its own group, shown only to users with brain_access 'page' (v1: the owner). Enforced in the database too.
   const BRAIN_GROUP = { id: "brain", label: "Company Brain", items: [{ id: "brain", label: "Company Brain", Icon: Brain }] };
   const baseWithBrain = canUseBrain ? [...withMechanic, BRAIN_GROUP] : withMechanic;
+  // Per-person page switches (Settings -> Page access): hide any item an admin has turned off for this user.
+  const pageKeyOf = (groupId, itemId) => (groupId === "recruiting" ? "recruiting" : itemId === "planningRecommendations" ? "planning" : itemId.startsWith("dispatch") ? "dispatch" : itemId);
+  // The Payroll audit page is opt-in: shown only when the access map says so (admin / finance by default).
+  const applyPageAccess = (list) => list
+    .map((g) => ({ ...g, items: g.items.filter((i) => (i.id === "payrollAudit" ? pageAccess?.payrollAudit === true : !pageAccess || g.id === "brain" || pageAccess[pageKeyOf(g.id, i.id)] !== false)) }))
+    .filter((g) => g.items.length > 0);
   const groups = isDriver && !isAdmin
     ? [DRIVER_GROUP]
     : isRecruiter && !isAdmin
       ? [RECRUITING_GROUP]
-      : isAdmin ? [...baseWithBrain, RECRUITING_GROUP] : baseWithBrain;
+      : applyPageAccess(isAdmin ? [...baseWithBrain, RECRUITING_GROUP] : baseWithBrain);
 
   const shellStyle = isMobile
     ? {
