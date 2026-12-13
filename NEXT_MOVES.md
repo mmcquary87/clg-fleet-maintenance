@@ -29,3 +29,12 @@ OS proposes the next action and drafts the message; a person reviews, sends and 
 ## Per-user page access (Settings → Page access)
 Role sets each person's default pages; an admin can switch any page on/off for one person (custom shows in the panel; Reset returns to the role default; admins can't change their own). Changes are logged in `page_access_log`.
 Blocked in the database (not just hidden): Dispatch screens + Next moves (`dispatch_can_view()`), Coaching (`coaching_can_view()`), Insurance (`insurance_filings` restrictive policy). Other pages are hidden from the menu and page only, because they share tables (e.g. work orders feed Board, Spend and Work orders). Company Brain keeps its own switches. Tests: `supabase/tests/page_access_tests.sql`.
+
+## Trailer audit agent (Dispatch → Trailer audit) — `clg-trailer-audit`
+Watches Alvys and Samsara side by side. **Read-only** on both. Runs every 20 minutes (`trailer-audit-sync`: copies each recent Alvys trip's truck, trailer and stops — loading type, arrived/departed — into `trip_trailer_assignments`; the comparison with Samsara positions runs in the database, `trailer_audit()`).
+- **Flag A — same trailer after a drop:** a truck's trip ended at a Drop / Drop&Hook stop and the truck left, but its next trip in Alvys lists the same trailer.
+- **Flag B — Alvys vs Samsara:** an In Transit trip whose Alvys trailer is more than 2 miles from the truck in Samsara; a different trailer right next to the truck is shown as the likely real one.
+- Each flag becomes an internal Next move (once). The agent is registered in `agents` and stamps its last run, so Company Brain shows it.
+- **Coverage (Dec 13):** of 75 trips in transit, 62 are on trucks that are not CLG units (carrier / owner-op / brokered) — Samsara can't confirm those; all 13 on CLG trucks had fresh positions for truck and trailer. Of 344 trailers, 110 have a Samsara position (the rest have no gateway or no recent report).
+- **First real result:** no flags in the last 8 days — every drop was followed by a different trailer in Alvys. Thresholds (2 mi, 0.3 mi, 45 min, 7 days) are Dispatch rules, starting values, not confirmed.
+- Not covered yet: drop-and-hook *within* one trip, trailers with no gateway, owner-operator trucks. Tests: `supabase/tests/trailer_audit_tests.sql`.

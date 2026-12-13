@@ -26,6 +26,7 @@ import DispatchDriversView from "./components/dispatch/DispatchDriversView";
 import DispatchPressureView from "./components/dispatch/DispatchPressureView";
 import DispatchChainsView from "./components/dispatch/DispatchChainsView";
 import DispatchCleanupView from "./components/dispatch/DispatchCleanupView";
+import TrailerAuditView from "./components/dispatch/TrailerAuditView";
 import NextMovesView from "./components/dispatch/NextMovesView";
 import DispatchRulesView from "./components/dispatch/DispatchRulesView";
 import TrackingView from "./components/tracking/TrackingView";
@@ -76,6 +77,7 @@ const PAGE_META = {
   dispatchPressure: { group: "Dispatch", page: "Pressure" },
   dispatchChains: { group: "Dispatch", page: "Chains" },
   dispatchMoves: { group: "Dispatch", page: "Next moves" },
+  dispatchTrailers: { group: "Dispatch", page: "Trailer audit" },
   dispatchCleanup: { group: "Dispatch", page: "Board cleanup" },
   dispatchRules: { group: "Dispatch", page: "Rules" },
   mechanic: { group: "Shop", page: "Mechanic queue" },
@@ -270,6 +272,7 @@ export default function Dashboard({ session }) {
           {effectiveTab === "dispatchDrivers" && canUseDispatch && <DispatchDriversView />}
           {effectiveTab === "dispatchPressure" && canUseDispatch && <DispatchPressureView />}
           {effectiveTab === "dispatchChains" && canUseDispatch && <DispatchChainsView />}
+          {effectiveTab === "dispatchTrailers" && canUseDispatch && <TrailerAuditView />}
           {effectiveTab === "dispatchMoves" && canUseDispatch && <NextMovesView />}
           {effectiveTab === "dispatchCleanup" && canUseDispatch && <DispatchCleanupView />}
           {effectiveTab === "dispatchRules" && canUseDispatch && <DispatchRulesView isAdmin={isAdmin} />}
