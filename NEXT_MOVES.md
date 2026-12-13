@@ -1,0 +1,27 @@
+# Next moves, and gaps in OS (with design suggestions)
+
+## Next moves (Dispatch → Next moves) — built
+OS proposes the next action and drafts the message; a person reviews, sends and marks it. **OS never contacts a driver, customer or vendor.**
+- Table `next_moves` (kind, audience, recipient, channel, subject/body draft, priority, status open → sent → done/dismissed, who/when). Changes go through `next_move_*` functions; direct writes are revoked.
+- **Rule 1 (live): empty driver + repeat repairs.** Driver is empty (no load, not on home time) and the truck has N+ repair work orders in D days → "Send {driver} to a PM / service stop" with a text draft. N = 3, D = 7 are Dispatch rules (`nextmoves.repair_visits`, `nextmoves.repair_days`), **starting values, not confirmed** — edit in Dispatch → Rules.
+- **Manual moves:** "Add a move" in the page (or Claude adds one on request). Seeded Dec 13 from Michael: Rincon empties request; Kamps/Kroger-over-limit update. Contacts are blank until entered.
+- **Teams nudge:** `next-moves-run` (every 15 min) creates rule moves and posts new open ones to Teams once each. Needs the `TEAMS_WEBHOOK_URL` secret in Supabase → Edge Functions → Secrets (same one `dispatch-teams-alerts` uses). Without it nothing is posted.
+- Roy (truck 5237, empty in Jacksonville, 7 repair work orders since Dec 8) is the first rule-generated move. "Xpress Lube" is not a vendor in OS yet (Love's is, as dozens of duplicate rows).
+
+### Path to auto-communication (the goal)
+1. **Now:** draft in OS, human sends, OS records who sent what.
+2. **Contacts:** a customer/vendor contact book so drafts arrive addressed (gap 2 below).
+3. **Send channel:** Microsoft Graph (Outlook) app, keys entered by Michael in Supabase only; send-as a shared mailbox. Messages log to `next_moves` (sent_at/by).
+4. **Auto-send per kind, opt-in:** start with low-risk kinds (e.g. internal Teams reminders, empties requests to one named contact), keep a "hold for review" default, and an undo window. Driver texts and anything touching money stay human-sent until trusted.
+
+## Gaps in OS (seen while building) and suggested design
+1. **No trailer pool / empties tracking.** OS has no record of who holds our trailers (Rincon ~10), per-customer trailer limits (Kroger over by 1) or empties wanted. *Design:* a "Trailer pool" page: rows = location/customer, columns = holding, empty, limit, over/under; fed from Samsara trailer locations + a short manual count; each over/under raises a Next move.
+2. **No customer/vendor contact book for operations.** Drafts can't be addressed. *Design:* contacts per customer/vendor (name, role, email, phone, preferred channel), reused by Next moves and the Brain; Recruiting contacts are a separate thing.
+3. **Vendor list is messy.** Dozens of "Love's NNN" duplicates, no Xpress Lube. *Design:* vendor merge tool + a "service stops" list (name, city, services, hours) so a driver move can name a specific stop near the truck.
+4. **No repeat-repair signal.** Truck 5237 had 7 repair work orders in 6 days with no flag anywhere. *Design:* "Unit health" strip on Units and the Board: repair visits in 7/30 days, open items, last PM date; also feeds Next moves.
+5. **No outbound message log.** Nothing records what was sent to whom. *Design:* use `next_moves` as the log; show history on the driver/customer/unit pages.
+6. **No customer ID in Alvys loads** (names only) — customer matching is by name (Brain, exclusions). *Design:* a customer master table with aliases once CapLog's customers are in Alvys.
+7. **Brokerage has no carrier cost / margin** — margin shows Pending. *Design:* carrier-pay field per load (import or entry) before margin is computed.
+8. **No agent run log** (Brain "Agent jobs today" is a placeholder). *Design:* each scheduled job writes a row (job, start, status, result count); Brain and an "Automations" page read it.
+9. **Spare devices on hand** are not in Samsara (Devices shows 0 in stock until the shop counts). *Design:* "Receive a batch" entry or Samsara export import.
+10. **Sidebar and page length.** Menu now folds; long pages (Brain) could use tabs. *Design:* compact summary row + tabs per panel if still too long.
