@@ -26,6 +26,7 @@ import DispatchDriversView from "./components/dispatch/DispatchDriversView";
 import DispatchPressureView from "./components/dispatch/DispatchPressureView";
 import DispatchChainsView from "./components/dispatch/DispatchChainsView";
 import DispatchCleanupView from "./components/dispatch/DispatchCleanupView";
+import EmptyMileAuditView from "./components/payroll/EmptyMileAuditView";
 import TrailerAuditView from "./components/dispatch/TrailerAuditView";
 import NextMovesView from "./components/dispatch/NextMovesView";
 import DispatchRulesView from "./components/dispatch/DispatchRulesView";
@@ -70,6 +71,7 @@ const PAGE_META = {
   driverSafety: { group: "Drivers", page: "Safety Scorecard" },
   accountability: { group: "Drivers", page: "Accountability" },
   coaching: { group: "Drivers", page: "Coaching" },
+  payrollAudit: { group: "Drivers", page: "Empty-mile audit" },
   brain: { group: "Company Brain", page: "Leadership view" },
   devices: { group: "Fleet", page: "Devices" },
   planningRecommendations: { group: "Planning", page: "Recommendations" },
@@ -272,6 +274,7 @@ export default function Dashboard({ session }) {
           {effectiveTab === "dispatchDrivers" && canUseDispatch && <DispatchDriversView />}
           {effectiveTab === "dispatchPressure" && canUseDispatch && <DispatchPressureView />}
           {effectiveTab === "dispatchChains" && canUseDispatch && <DispatchChainsView />}
+          {effectiveTab === "payrollAudit" && pages?.payrollAudit && <EmptyMileAuditView />}
           {effectiveTab === "dispatchTrailers" && canUseDispatch && <TrailerAuditView />}
           {effectiveTab === "dispatchMoves" && canUseDispatch && <NextMovesView />}
           {effectiveTab === "dispatchCleanup" && canUseDispatch && <DispatchCleanupView />}

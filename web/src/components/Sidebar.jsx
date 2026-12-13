@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import {
   LayoutGrid, MapPin, RefreshCw, BarChart3, ClipboardList, CircleDollarSign, Truck, Briefcase, User, Wrench,
   Settings, LogOut, ChevronsLeft, ChevronsRight, Shield, ShieldAlert, ClipboardCheck, UserPlus, FileCheck2, Home, Megaphone, ListChecks,
-  Building2, Contact, Gavel, CalendarClock, Mail, Route, Users, Gauge, Eraser, SlidersHorizontal, Link2, X, Target, Cpu, Brain, ChevronDown, ChevronRight, Send, ArrowLeftRight,
+  Building2, Contact, Gavel, CalendarClock, Mail, Route, Users, Gauge, Eraser, SlidersHorizontal, Link2, X, Target, Cpu, Brain, ChevronDown, ChevronRight, Send, ArrowLeftRight, Calculator,
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useIsMobile } from "../hooks/useIsMobile";
@@ -56,6 +56,7 @@ const NAV_GROUPS = [
       { id: "driverSafety", label: "Safety Scorecard", Icon: ShieldAlert },
       { id: "accountability", label: "Accountability", Icon: Gavel },
       { id: "coaching", label: "Coaching", Icon: Target },
+      { id: "payrollAudit", label: "Empty-mile audit", Icon: Calculator },
     ],
   },
   // Recommendations from the externally-run freight-planning agent team
@@ -197,8 +198,10 @@ export default function Sidebar({ tab, onNavigate, canUseMechanicQueue, isAdmin,
   const baseWithBrain = canUseBrain ? [...withMechanic, BRAIN_GROUP] : withMechanic;
   // Per-person page switches (Settings -> Page access): hide any item an admin has turned off for this user.
   const pageKeyOf = (groupId, itemId) => (groupId === "recruiting" ? "recruiting" : itemId === "planningRecommendations" ? "planning" : itemId.startsWith("dispatch") ? "dispatch" : itemId);
-  const applyPageAccess = (list) => (!pageAccess ? list
-    : list.map((g) => ({ ...g, items: g.items.filter((i) => g.id === "brain" || pageAccess[pageKeyOf(g.id, i.id)] !== false) })).filter((g) => g.items.length > 0));
+  // The Payroll audit page is opt-in: shown only when the access map says so (admin / finance by default).
+  const applyPageAccess = (list) => list
+    .map((g) => ({ ...g, items: g.items.filter((i) => (i.id === "payrollAudit" ? pageAccess?.payrollAudit === true : !pageAccess || g.id === "brain" || pageAccess[pageKeyOf(g.id, i.id)] !== false)) }))
+    .filter((g) => g.items.length > 0);
   const groups = isDriver && !isAdmin
     ? [DRIVER_GROUP]
     : isRecruiter && !isAdmin
