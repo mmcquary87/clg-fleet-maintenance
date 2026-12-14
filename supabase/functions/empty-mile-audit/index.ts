@@ -182,14 +182,27 @@ Deno.serve(async (req) => {
       return r ? (r.m as number) : null;
     };
     const eldLines = [...lines.entries()].filter(([, l]) => l.unit.samsara_vehicle_id);
+    // Stored end-of-day odometer readings (unit_odometer_daily): the Sunday before the week and the last Sunday of it.
+    const dailyBefore = new Map<string, number>(), dailyAfter = new Map<string, number>();
+    {
+      const unitIds = eldLines.map(([, l]) => l.unit.id);
+      const { data: dr } = unitIds.length ? await admin.from("unit_odometer_daily").select("unit_id, reading_date, odometer_miles").in("unit_id", unitIds).in("reading_date", [addDays(weekStart, -1), addDays(weekStart, 6)]) : { data: [] as any[] };
+      for (const r of dr ?? []) (r.reading_date === addDays(weekStart, -1) ? dailyBefore : dailyAfter).set(r.unit_id, Number(r.odometer_miles));
+    }
     if (samsaraKey) {
       let next = 0;
       const worker = async () => {
         while (next < eldLines.length) {
           const [truckId, l] = eldLines[next++];
           const vid = l.unit.samsara_vehicle_id as string;
-          const o0 = await odoAt(vid, startMs, 36 * 60), o1 = await odoAt(vid, endMs - 1, 36 * 60);
-          if (o0 !== null && o1 !== null && o1 >= o0 && (o1 - o0) / METERS_PER_MILE <= 6000) samsaraMiles.set(l.unit.id, (o1 - o0) / METERS_PER_MILE); // >6,000 mi in a week = odometer reset / bad reading, not trusted
+          // Weekly miles: stored daily readings first; otherwise the nearest Samsara readings at the week edges.
+          if (dailyBefore.has(l.unit.id) && dailyAfter.has(l.unit.id)) {
+            const miles = dailyAfter.get(l.unit.id)! - dailyBefore.get(l.unit.id)!;
+            if (miles >= 0 && miles <= 6000) samsaraMiles.set(l.unit.id, miles);
+          } else {
+            const o0 = await odoAt(vid, startMs, 36 * 60), o1 = await odoAt(vid, endMs - 1, 36 * 60);
+            if (o0 !== null && o1 !== null && o1 >= o0 && (o1 - o0) / METERS_PER_MILE <= 6000) samsaraMiles.set(l.unit.id, (o1 - o0) / METERS_PER_MILE);
+          } 
           const seq = seqByTruck.get(truckId) ?? [];
           const legs: any[] = [];
           for (let i = 1; i < seq.length; i++) {
