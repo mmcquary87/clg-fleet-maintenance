@@ -68,3 +68,13 @@ Not every driven mile is payable (home time, personal conveyance, shop runs): pa
 ### Daily odometer readings (Dec 14)
 `unit_odometer_daily` stores one end-of-day odometer reading (miles) per CLG truck per Eastern date. The `odometer-daily` job records every truck's current odometer at ~11:55 PM ET (35 trucks report an odometer; 6 don't), and a one-time backfill filled the last 16 days from Samsara history using the last reading at or before 11:59 PM (Samsara logs an odometer only while a truck runs, so a parked truck's last reading is still correct). The empty-mile audit's weekly miles are now Sunday's reading minus the Sunday before, falling back to Samsara history only when a truck has none.
 Week of Nov 30 after the change: 28 trucks with a weekly odometer (up from 25 usable), 62,285 odometer miles. On those trucks loaded 45,731 + measured empty legs 12,889 = 58,620, so about 94% of the odometer miles are accounted for; ~3,665 miles are not on any trip (yard moves, shop runs, home time). 4 ELD trucks still have no usable weekly odometer.
+
+## System health (Settings → System health)
+
+Every scheduled job that calls an edge function now goes through `sync_track(job, request_id)` (150 s timeout) and writes a row in
+`sync_runs`; `sync_collect()` (every 5 min) reads pg_net's answer into it (HTTP status, the function's own `{error}`, or no answer).
+`system_health()` (admins only) shows each job as ok / failing (last 3 runs failed) / stale (no success within
+`sync_expectations.max_age`) / waiting. A failing or stale job opens one internal Next move (`dedupe_key = syshealth:<job>`, channel
+teams), which posts to Teams once `TEAMS_WEBHOOK_URL` is set, and closes itself on recovery. Pure-SQL jobs are judged from
+`cron.job_run_details`. Housekeeping: cron history kept 14 days, `sync_runs` 30 days. Original cron commands are kept in
+`sync_expectations.original_command` for back-out.
