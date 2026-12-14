@@ -1,5 +1,6 @@
 // empty-mile-audit -- weekly payroll check: empty miles Alvys pays vs empty miles the truck actually drove (Samsara).
 // READ-ONLY on Alvys and Samsara; it only writes empty_mile_audit_lines (one row per CLG truck per week). Changes no pay.
+//   Runs DAILY 7 AM ET: audits the payroll week-to-date through yesterday so corrections are small and fresh (Tuesday's run = the whole finished week).
 //   week = PAYROLL WEEK: Tuesday 00:00 -> next Tuesday 00:00 Eastern (Tuesday through Monday 23:59). Trips picked up OR delivered in the week (finished statuses + In Transit).
 //   Alvys side: trip LoadedMileage prorated over the days the trip spans (picked up -> delivered) so only the miles driven inside the week
 //   count; EmptyMileage counted in the week the trip was picked up (the deadhead ends at pickup).
@@ -99,10 +100,14 @@ Deno.serve(async (req) => {
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   try {
     const body = await req.json().catch(() => ({}));
-    // Default: the last COMPLETED payroll week (Tuesday through Monday).
-    let weekStart: string = body.week_start ?? addDays(addDays(etToday(), -((dow(etToday()) + 5) % 7)), -7);
+    // Default: the payroll week containing YESTERDAY, audited through the end of yesterday (week-to-date; on Tuesday that is the whole prior week).
+    const yesterday = addDays(etToday(), -1);
+    let weekStart: string = body.week_start ?? addDays(yesterday, -((dow(yesterday) + 5) % 7));
     if (dow(weekStart) !== 2) return json({ error: "week_start must be a Tuesday (payroll weeks run Tuesday to Monday)" }, 400);
-    const startUtc = etMidnightUtc(weekStart), endUtc = etMidnightUtc(addDays(weekStart, 7));
+    const throughExcl = addDays(weekStart, 7) < etToday() ? addDays(weekStart, 7) : etToday(); // exclusive end date; never audit today (still in progress)
+    if (throughExcl <= weekStart) return json({ error: "Nothing to audit yet: that payroll week has not had a full day" }, 400);
+    const throughDate = addDays(throughExcl, -1);
+    const startUtc = etMidnightUtc(weekStart), endUtc = etMidnightUtc(throughExcl);
 
     const { data: rules } = await admin.from("dispatch_rules").select("key, value_num").like("key", "payroll_audit.%");
     const rule = (k: string, d: number) => Number(rules?.find((r) => r.key === k)?.value_num ?? d);
@@ -182,11 +187,11 @@ Deno.serve(async (req) => {
       return r ? (r.m as number) : null;
     };
     const eldLines = [...lines.entries()].filter(([, l]) => l.unit.samsara_vehicle_id);
-    // Stored end-of-day odometer readings (unit_odometer_daily): the Monday before the week and the last Monday of it.
+    // Stored end-of-day odometer readings (unit_odometer_daily): the day before the week and the last audited day.
     const dailyBefore = new Map<string, number>(), dailyAfter = new Map<string, number>();
     {
       const unitIds = eldLines.map(([, l]) => l.unit.id);
-      const { data: dr } = unitIds.length ? await admin.from("unit_odometer_daily").select("unit_id, reading_date, odometer_miles").in("unit_id", unitIds).in("reading_date", [addDays(weekStart, -1), addDays(weekStart, 6)]) : { data: [] as any[] };
+      const { data: dr } = unitIds.length ? await admin.from("unit_odometer_daily").select("unit_id, reading_date, odometer_miles").in("unit_id", unitIds).in("reading_date", [addDays(weekStart, -1), throughDate]) : { data: [] as any[] };
       for (const r of dr ?? []) (r.reading_date === addDays(weekStart, -1) ? dailyBefore : dailyAfter).set(r.unit_id, Number(r.odometer_miles));
     }
     if (samsaraKey) {
@@ -306,7 +311,7 @@ Deno.serve(async (req) => {
       if (l.missing > 0) { flag = true; reasons.push("missing_miles"); }
       if (l.drivers.size > 1) reasons.push("shared_truck");
       return {
-        week_start: weekStart, truck_alvys_id: truckId, unit_number: l.unit.number,
+        week_start: weekStart, through_date: throughDate, truck_alvys_id: truckId, unit_number: l.unit.number,
         driver_names: [...l.drivers].map((d: string) => nameOf.get(d) ?? d).join(", "), driver_count: l.drivers.size,
         trips: l.trips, trips_missing_miles: l.missing, alvys_loaded: loaded, alvys_empty: empty, samsara_miles: sam,
         norm_factor: null, excess_vs_norm: null,

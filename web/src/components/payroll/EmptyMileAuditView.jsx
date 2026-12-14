@@ -99,7 +99,7 @@ export default function EmptyMileAuditView() {
       <PageHeader
         eyebrow="Payroll"
         title="Empty-mile audit"
-        lede="What Alvys pays as empty miles against what each CLG truck actually drove in Samsara, week by week (payroll week: Tuesday 12:00 AM to Monday 11:59 PM, Eastern). Read-only: nothing here changes pay. Built every Tuesday at 7 AM for the payroll week just ended."
+        lede="What Alvys pays as empty miles against what each CLG truck actually drove in Samsara, week by week (payroll week: Tuesday 12:00 AM to Monday 11:59 PM, Eastern). Read-only: nothing here changes pay. Refreshed every day at 7 AM (week to date through yesterday), so corrections stay small; Tuesday's run closes out the finished week."
         actions={
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Button size="sm" variant="outline" disabled={!lines.length} onClick={csv}><Download size={14} /> Download CSV</Button>
@@ -110,12 +110,14 @@ export default function EmptyMileAuditView() {
       {note && <div style={{ ...small, marginBottom: 8 }}>{note}</div>}
       {error && <Alert tone="critical" style={{ marginBottom: 10 }}>{error}</Alert>}
       {loading ? <div style={small}>Loading…</div> : weeks.length === 0 ? (
-        <EmptyState>No week has been built yet. It builds automatically Tuesday at 7 AM.</EmptyState>
+        <EmptyState>No week has been built yet. It builds automatically every day at 7 AM.</EmptyState>
       ) : (
         <>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }} role="group" aria-label="Week">
             {weeks.slice(0, 8).map((w) => <FilterChip key={w} active={w === week} onClick={() => selectWeek(w)}>{weekLabel(w)}</FilterChip>)}
           </div>
+          {lines[0]?.through_date && (() => { const end = new Date(week + "T12:00:00"); end.setDate(end.getDate() + 6); const thru = new Date(lines[0].through_date + "T12:00:00"); const fmt = (x) => x.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+            return <div style={{ ...small, marginBottom: 8 }}>{thru < end ? `Week in progress: audited through ${fmt(thru)} (end of day, Eastern). Refreshes daily at 7 AM.` : "Week complete: audited through Monday 11:59 PM."}</div>; })()}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10, marginBottom: 14 }}>
             {[["Trucks", lines.length, "CLG trucks with trips"], ["Flagged", flagged.length, `${open} still to review`], ["Alvys total miles", n0(totals.paid + totals.loaded), `loaded ${n0(totals.loaded)} + empty ${n0(totals.paid)}`], ["Empty driven vs Alvys", `${n0(totals.act)} vs ${n0(totals.alvLeg)}`, `odometer, ${legs.length} empty legs`]].map(([k, v, note]) => (
               <div key={k} style={{ border: "1px solid var(--clg-border, #E1E5EC)", borderRadius: 10, padding: "10px 14px", background: "#fff" }}>

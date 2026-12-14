@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 
-// Payroll > Empty-mile audit: one line per CLG truck per week (Mon-Sun, Eastern). Read-only comparison of Alvys empty miles with
+// Payroll > Empty-mile audit: one line per CLG truck per week (Tue-Mon payroll week, Eastern). Read-only comparison of Alvys empty miles with
 // Samsara actual miles; payroll marks each line reviewed / adjusted / no issue. Nothing here changes pay.
 export function useEmptyMileAudit() {
   const [weeks, setWeeks] = useState([]);
@@ -41,7 +41,7 @@ export function useEmptyMileAudit() {
     await loadLines(week);
     return null;
   };
-  // Builds (or rebuilds) a week from Alvys + Samsara. Takes about a minute. weekStart must be a Monday.
+  // Builds (or rebuilds) a week from Alvys + Samsara. Takes about a minute. weekStart must be a Tuesday.
   const run = async (weekStart) => {
     setRunning(true);
     const { data, error: err } = await supabase.functions.invoke("empty-mile-audit", { body: weekStart ? { week_start: weekStart } : {} });
