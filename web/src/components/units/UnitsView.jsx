@@ -5,7 +5,7 @@ import { useUnits } from "../../hooks/useUnits";
 import { useUnitActivity } from "../../hooks/useUnitActivity";
 import { useUnitFaults } from "../../hooks/useUnitFaults";
 import { useIsMobile } from "../../hooks/useIsMobile";
-import { worstStatus, pmNextDueOdometer } from "../../lib/maintenanceSchedule";
+import { worstStatus, resolveMilestone, nextDueDate, MILESTONES } from "../../lib/maintenanceSchedule";
 import UnitForm from "./UnitForm";
 import UnitDetailPage from "./UnitDetailPage";
 import BulkPmIntervalEditor from "./BulkPmIntervalEditor";
@@ -45,17 +45,42 @@ function ConditionDot({ condition }) {
   );
 }
 
-// PM reads by mileage now (intervals vary by make) -- falls back to the
-// last-PM-date on file for a unit with no odometer-tracked PM yet, same
-// "unknown means fall back to date" rule maintenanceSchedule.js uses.
-function pmDueLabel(unit) {
-  const nextDue = pmNextDueOdometer(unit.last_pm_odometer, unit.pm_interval_miles);
-  if (nextDue == null) return unit.last_pm_date || "—";
-  if (unit.odometer == null) return `Due at ${nextDue.toLocaleString()} mi`;
-  const remaining = nextDue - unit.odometer;
-  return remaining < 0
-    ? `${Math.abs(remaining).toLocaleString()} mi overdue`
-    : `${remaining.toLocaleString()} mi until due`;
+// Next PM, split into two answers: how much is LEFT (miles, or days/weeks for a date interval) and WHEN it is due
+// (the odometer reading it's due at, or the date). Mileage wins when the unit has a mileage interval and odometer on
+// file -- the same rule resolveMilestone() applies for the Overdue / Due soon badges, so the columns and badges agree.
+// When a date interval is also set, its time left is shown underneath ("and/or" -- whichever comes first).
+const PM_MILESTONE = MILESTONES.find((m) => m.key === "pm");
+const fmtDate = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+function timeLeft(iso) {
+  const days = Math.round((new Date(iso + "T00:00:00") - new Date(new Date().toISOString().slice(0, 10) + "T00:00:00")) / 86400000);
+  const n = Math.abs(days);
+  const span = n < 14 ? `${n} day${n === 1 ? "" : "s"}` : `${Math.floor(n / 7)} wks${n % 7 ? ` ${n % 7} d` : ""}`;
+  return days < 0 ? `${span} overdue` : `${span} left`;
+}
+function pmInfo(unit) {
+  const r = resolveMilestone(PM_MILESTONE, unit);
+  const dateDue = nextDueDate(unit.last_pm_date, unit.pm_interval_days);
+  if (r.usingMileage && r.nextOdometer != null) {
+    return {
+      status: r.status,
+      left: r.milesRemaining < 0 ? `${Math.abs(r.milesRemaining).toLocaleString()} mi overdue` : `${r.milesRemaining.toLocaleString()} mi left`,
+      leftAlt: dateDue ? `or ${timeLeft(dateDue)}` : null,
+      dueAt: `${r.nextOdometer.toLocaleString()} mi`,
+      dueAtAlt: dateDue ? `or ${fmtDate(dateDue)}` : null,
+    };
+  }
+  if (dateDue) return { status: r.status, left: timeLeft(dateDue), leftAlt: null, dueAt: fmtDate(dateDue), dueAtAlt: null };
+  if (r.nextOdometer != null) return { status: "unknown", left: "No odometer", leftAlt: null, dueAt: `${r.nextOdometer.toLocaleString()} mi`, dueAtAlt: null };
+  return { status: "unknown", left: unit.pm_interval_miles || unit.pm_interval_days ? "No last PM on file" : "No interval set", leftAlt: null, dueAt: "—", dueAtAlt: null };
+}
+const PM_COLOR = { overdue: "var(--clg-status-critical)", due_soon: "var(--clg-scarlet)" };
+function PmCell({ main, alt, status, strong }) {
+  return (
+    <div style={{ lineHeight: 1.3 }}>
+      <div style={{ color: PM_COLOR[status] ?? (main.startsWith("No ") ? "var(--clg-text-muted)" : "var(--clg-text-body)"), fontWeight: strong && PM_COLOR[status] ? 700 : 400 }}>{main}</div>
+      {alt && <div style={{ fontSize: 11, color: "var(--clg-text-muted)" }}>{alt}</div>}
+    </div>
+  );
 }
 
 function maintenanceBadge(status) {
@@ -123,7 +148,7 @@ function UnitPanel({ unit, activity, faults, isMobile, onOpenFull, onToggleActiv
         {!isTrailer && (
           <div>
             <div style={{ fontSize: 9.5, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--clg-text-muted)" }}>Next PM</div>
-            <div style={{ color: "var(--clg-navy)", fontWeight: 600, marginTop: 2 }}>{pmDueLabel(unit)}</div>
+            <div style={{ color: "var(--clg-navy)", fontWeight: 600, marginTop: 2 }}>{(() => { const p = pmInfo(unit); return p.dueAt === "—" ? p.left : `${p.left} · due at ${p.dueAt}`; })()}</div>
           </div>
         )}
         <div>
@@ -161,6 +186,8 @@ function UnitRow({ unit, activity, faults, selected, isTrailer, isMobile, onSele
     : condition === "check_engine" ? <Badge tone="accent" style={{ whiteSpace: "nowrap" }}>Check</Badge>
     : !unit.is_active ? <Badge tone="neutral">Inactive</Badge> : null;
 
+  const pm = isTrailer ? null : pmInfo(unit);
+
   if (isMobile) {
     return (
       <div
@@ -184,6 +211,11 @@ function UnitRow({ unit, activity, faults, selected, isTrailer, isMobile, onSele
         <div style={{ fontSize: 11.5, color: "var(--clg-text-muted)", paddingLeft: 15 }}>
           {isTrailer ? unit.vin || "—" : unit.current_location || "—"} · {fmtMoney(activity ? activity.spendYtd : 0)} YTD
         </div>
+        {pm && (
+          <div style={{ fontSize: 11.5, paddingLeft: 15, color: PM_COLOR[pm.status] ?? "var(--clg-text-muted)" }}>
+            PM: {pm.left}{pm.dueAt !== "—" ? ` · due at ${pm.dueAt}` : ""}
+          </div>
+        )}
       </div>
     );
   }
@@ -193,7 +225,7 @@ function UnitRow({ unit, activity, faults, selected, isTrailer, isMobile, onSele
       onClick={onSelect}
       style={{
         display: "grid",
-        gridTemplateColumns: isTrailer ? "20px minmax(140px,1fr) 200px 100px 96px" : "20px minmax(140px,1fr) 110px 90px 100px 96px",
+        gridTemplateColumns: isTrailer ? "20px minmax(140px,1fr) 200px 100px 96px" : "20px minmax(140px,1fr) 100px 120px 120px 90px 80px",
         gap: 10, alignItems: "center", padding: "11px 16px", fontSize: 12.5, cursor: "pointer",
         background: selected ? "var(--clg-surface-sunken)" : "transparent",
         boxShadow: selected ? "inset 3px 0 0 var(--clg-navy)" : "none",
@@ -212,7 +244,8 @@ function UnitRow({ unit, activity, faults, selected, isTrailer, isMobile, onSele
         </div>
       </div>
       {!isTrailer && <div style={{ color: "var(--clg-text-body)" }}>{unit.odometer ? `${unit.odometer.toLocaleString()} mi` : "—"}</div>}
-      {!isTrailer && <div style={{ color: "var(--clg-text-body)" }}>{pmDueLabel(unit)}</div>}
+      {!isTrailer && <PmCell main={pm.left} alt={pm.leftAlt} status={pm.status} strong />}
+      {!isTrailer && <PmCell main={pm.dueAt} alt={pm.dueAtAlt} status={pm.status} />}
       <div style={{ color: "var(--clg-text-body)" }}>{activity ? fmtMoney(activity.spendYtd) : "$0"}</div>
       <div>{flagBadge}</div>
     </div>
@@ -396,13 +429,13 @@ export default function UnitsView({ canViewAssetLifecycle }) {
             {!isMobile && (
               <div style={{
                 display: "grid",
-                gridTemplateColumns: typeTab === "Trailer" ? "20px minmax(140px,1fr) 200px 100px 96px" : "20px minmax(140px,1fr) 110px 90px 100px 96px",
+                gridTemplateColumns: typeTab === "Trailer" ? "20px minmax(140px,1fr) 200px 100px 96px" : "20px minmax(140px,1fr) 100px 120px 120px 90px 80px",
                 gap: 10, padding: "10px 16px", background: "var(--clg-surface-subtle)",
                 fontFamily: "var(--clg-font-heading)", fontWeight: 700, fontSize: 9.5, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-muted)",
               }}>
                 <span />
                 <span>Unit</span>
-                {typeTab === "Trailer" ? <span>VIN</span> : <><span>Odometer</span><span>Next PM</span></>}
+                {typeTab === "Trailer" ? <span>VIN</span> : <><span>Odometer</span><span>PM left</span><span>PM due at</span></>}
                 <span>Spend YTD</span>
                 <span>Flag</span>
               </div>
