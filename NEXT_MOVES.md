@@ -78,3 +78,32 @@ Every scheduled job that calls an edge function now goes through `sync_track(job
 teams), which posts to Teams once `TEAMS_WEBHOOK_URL` is set, and closes itself on recovery. Pure-SQL jobs are judged from
 `cron.job_run_details`. Housekeeping: cron history kept 14 days, `sync_runs` 30 days. Original cron commands are kept in
 `sync_expectations.original_command` for back-out.
+
+## Retired one-off functions (Dec 14 2026 cleanup)
+
+32 exploration/probe/test edge functions were replaced with a stub that answers HTTP 410 and does nothing. They held live
+Alvys/Samsara credentials and returned raw data to anyone holding the public anon key (`claude-explore-missing-dvir` needed no
+key at all). Delete them in the Supabase dashboard (Edge Functions → function → Delete):
+alvys-explore-truck-documents, claude-explore-missing-dvir, claude-measure-light-speeding, samsara-explore-driver-safety,
+samsara-explore-driver-safety-2, samsara-explore-driver-safety-3, sheet-explore-trips, sheet-explore,
+hyper-alvys-explore-maintenance-dates, claude-probe-alvys-trailers, alvys-explore-drivers, samsara-explore-trailers,
+alvys-explore-check-calls, alvys-explore-driver-events, claude-audit-alvys-maintenance, claude-probe-driver-app-logins,
+claude-probe-dwight-speeding, alvys-explore-loads, claude-probe-trailer-100096, samsara-explore-odometer-miles,
+claude-probe-alvys-scopes, claude-probe-samsara-trailer-miles, alvys-explore-kbx-transfer-type, samsara-explore-hos, alvys-test,
+alvys-explore-trips, samsara-explore-ifta, claude-probe-samsara-devices, alvys-explore-active-trips,
+alvys-explore-checkcalls-endpoint, backtest-driver-weekly-miles, FMCSA_WEB_KEY (a misnamed FMCSA probe, not a secret).
+Their source folders were removed from the repo (git history keeps them). Kept on purpose: alvys-feasibility-review (used by the
+app), empty-mile-diagnose and samsara-vehicle-assignment-audit (read-only diagnostics), and claude-probe-alvys-tenders /
+alvys-sync-tenders (tender work in progress elsewhere). Backup tables audit_speeding_attribution_backup and
+work_orders_backup_20260915 were dropped (20261214100000_drop_backup_tables.sql).
+
+## PM alerts (Fleet → Units panel + Next moves)
+
+`generate_pm_alerts()` runs hourly (cron `pm-alerts`, :17). Mileage PM countdown per active truck (next due = last_pm_odometer +
+pm_interval_miles). One alert per stage per PM cycle: 5,000 / 2,500 / 1,000 mi left, PM due (0), then every 1,000 mi over
+(rules `pm_alerts.*` in Dispatch → Rules, confirmed by the owner). Only the most urgent stage reached is alerted. Each alert is
+logged in `pm_alerts`, opens/escalates one internal Next move per truck PM cycle (`dedupe_key pm:<unit>:<due>`; Teams once
+`TEAMS_WEBHOOK_URL` is set; re-opens on escalation), and carries a driver message for whoever is signed into the truck in the
+Samsara app. Recording the PM closes the item. **Drivers are not messaged**: `pm_alerts.driver_send_enabled` = 0 and no sender
+exists yet. Alvys' public API has no messaging endpoint (its driver chat is Twilio SMS inside Alvys); Samsara's
+`POST /v1/fleet/messages` can message the driver app but needs an API token with message-write permission.
