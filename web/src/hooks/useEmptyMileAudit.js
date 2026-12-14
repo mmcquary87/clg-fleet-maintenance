@@ -7,12 +7,15 @@ export function useEmptyMileAudit() {
   const [weeks, setWeeks] = useState([]);
   const [week, setWeek] = useState(null);
   const [lines, setLines] = useState([]);
+  const [legs, setLegs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [running, setRunning] = useState(false);
 
   const loadLines = useCallback(async (w) => {
-    if (!w) { setLines([]); return; }
+    if (!w) { setLines([]); setLegs([]); return; }
+    const lg = await supabase.from("empty_mile_audit_legs").select("*").eq("week_start", w).order("difference", { ascending: false });
+    setLegs(lg.data ?? []);
     const { data, error: err } = await supabase.from("empty_mile_audit_lines").select("*").eq("week_start", w).order("flag", { ascending: false }).order("unit_number");
     if (err) setError(err.message); else setError(null);
     setLines(data ?? []);
@@ -47,5 +50,5 @@ export function useEmptyMileAudit() {
     await loadWeeks(data?.week_start ?? week);
     return null;
   };
-  return { weeks, week, lines, loading, error, running, selectWeek, review, run };
+  return { weeks, week, lines, legs, loading, error, running, selectWeek, review, run };
 }
