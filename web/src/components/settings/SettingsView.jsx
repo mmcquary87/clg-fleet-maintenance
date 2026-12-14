@@ -7,6 +7,7 @@ import { useDriverNames } from "../../hooks/useDriverNames";
 import { CATEGORIES } from "../../lib/categories";
 import BrainSettingsPanel from "../brain/BrainSettingsPanel";
 import PageAccessPanel from "./PageAccessPanel";
+import SystemHealthPanel from "./SystemHealthPanel";
 
 // Human-readable labels + a one-line description of what each role can
 // actually do -- the raw enum values (dispatcher/mechanic/admin) used to
@@ -793,6 +794,10 @@ export default function SettingsView() {
 
   return (
     <div style={{ padding: "28px", fontFamily: "var(--clg-font-body)", color: "var(--clg-text-body)", maxWidth: 800, margin: "0 auto" }}>
+      <div style={{ marginBottom: 32 }}>
+        <SystemHealthPanel />
+      </div>
+
       <div style={{ marginBottom: 20 }}>
         <Eyebrow tone="brand">Settings</Eyebrow>
         <h2 style={{ fontSize: "var(--clg-size-h4)", fontWeight: 700, marginTop: 4 }}>Invite a user</h2>

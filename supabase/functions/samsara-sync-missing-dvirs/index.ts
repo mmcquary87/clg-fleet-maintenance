@@ -109,7 +109,8 @@ Deno.serve(async (req) => {
     try { body = await req.json(); } catch { /* no body (cron ping) */ }
 
     const now = new Date();
-    const windowEnd = body.endDate ? new Date(body.endDate) : now;
+    // A minute behind "now" so clock skew can't push the end time into Samsara's future (it answers 400).
+    const windowEnd = body.endDate ? new Date(body.endDate) : new Date(now.getTime() - 60 * 1000);
     const windowStart = body.startDate
       ? new Date(body.startDate)
       : new Date(windowEnd.getTime() - DEFAULT_WINDOW_DAYS * 24 * 3600 * 1000);
@@ -226,7 +227,8 @@ Deno.serve(async (req) => {
         const narrow = await fetchAllPages("/fleet/hos/logs", {
           driverIds: c.samsaraDriverId,
           startTime: new Date(t - pad).toISOString(),
-          endTime: new Date(t + pad).toISOString(),
+          // Samsara rejects an end time in the future (400), which a shift that started <2 h ago would hit.
+          endTime: new Date(Math.min(t + pad, Date.now() - 60 * 1000)).toISOString(),
         });
         const logs = narrow.flatMap((d: any) => d.hosLogs ?? []);
         const match = logs.find((l: any) => l.logStartTime === c.logStartTime && l.hosStatusType === "driving");
