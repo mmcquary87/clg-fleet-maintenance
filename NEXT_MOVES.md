@@ -96,3 +96,14 @@ Their source folders were removed from the repo (git history keeps them). Kept o
 app), empty-mile-diagnose and samsara-vehicle-assignment-audit (read-only diagnostics), and claude-probe-alvys-tenders /
 alvys-sync-tenders (tender work in progress elsewhere). Backup tables audit_speeding_attribution_backup and
 work_orders_backup_20260915 were dropped (20261214100000_drop_backup_tables.sql).
+
+## PM alerts (Fleet → Units panel + Next moves)
+
+`generate_pm_alerts()` runs hourly (cron `pm-alerts`, :17). Mileage PM countdown per active truck (next due = last_pm_odometer +
+pm_interval_miles). One alert per stage per PM cycle: 5,000 / 2,500 / 1,000 mi left, PM due (0), then every 1,000 mi over
+(rules `pm_alerts.*` in Dispatch → Rules, confirmed by the owner). Only the most urgent stage reached is alerted. Each alert is
+logged in `pm_alerts`, opens/escalates one internal Next move per truck PM cycle (`dedupe_key pm:<unit>:<due>`; Teams once
+`TEAMS_WEBHOOK_URL` is set; re-opens on escalation), and carries a driver message for whoever is signed into the truck in the
+Samsara app. Recording the PM closes the item. **Drivers are not messaged**: `pm_alerts.driver_send_enabled` = 0 and no sender
+exists yet. Alvys' public API has no messaging endpoint (its driver chat is Twilio SMS inside Alvys); Samsara's
+`POST /v1/fleet/messages` can message the driver app but needs an API token with message-write permission.

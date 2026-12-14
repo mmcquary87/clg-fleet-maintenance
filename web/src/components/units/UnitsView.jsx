@@ -9,6 +9,7 @@ import { worstStatus, resolveMilestone, nextDueDate, MILESTONES } from "../../li
 import UnitForm from "./UnitForm";
 import UnitDetailPage from "./UnitDetailPage";
 import BulkPmIntervalEditor from "./BulkPmIntervalEditor";
+import PmAlertsPanel from "./PmAlertsPanel";
 
 const OWNERSHIP_BADGE = { penske_lease: "Penske", hale_lease: "Hale" };
 
@@ -357,6 +358,8 @@ export default function UnitsView({ canViewAssetLifecycle }) {
           </div>
         ))}
       </div>
+
+      <PmAlertsPanel />
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, flexWrap: "wrap", gap: 10 }}>
         <div style={{ display: "inline-flex", background: "var(--clg-surface-subtle)", borderRadius: "var(--clg-radius-md)", padding: 3, gap: 2 }}>
