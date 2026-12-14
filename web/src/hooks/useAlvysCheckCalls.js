@@ -16,13 +16,16 @@ export function useAlvysCheckCalls() {
     setLoading(true);
     setError(null);
 
-    const [tripsRes, callsRes] = await Promise.all([
-      supabase.from("driver_active_trips")
-        .select("alvys_trip_id, load_number, unit_id, status, driver:drivers(id, name), unit:units(id, number)"),
-      supabase.from("alvys_check_calls")
-        .select("id, trip_id, load_number, trip_number, description, activity, response_type, driver_name, location_address, location_lat, location_lng, reefer_setpoint_temp, reefer_return_temp, created_at, created_by, unit_id")
-        .order("created_at", { ascending: true }),
-    ]);
+    // Trips first, then only THEIR check calls. Fetching the whole alvys_check_calls table hit the API's
+    // 1,000-row cap and (oldest first) returned only September's calls, so live trips showed none.
+    const tripsRes = await supabase.from("driver_active_trips")
+      .select("alvys_trip_id, load_number, unit_id, status, driver:drivers(id, name), unit:units(id, number)");
+    const tripIds = (tripsRes.data ?? []).map((t) => t.alvys_trip_id).filter(Boolean);
+    const callsRes = tripIds.length === 0 ? { data: [], error: null } : await supabase.from("alvys_check_calls")
+      .select("id, trip_id, load_number, trip_number, description, activity, response_type, driver_name, location_address, location_lat, location_lng, reefer_setpoint_temp, reefer_return_temp, created_at, created_by, unit_id")
+      .in("trip_id", tripIds)
+      .order("created_at", { ascending: false }) // newest first, so the 1,000-row cap can only ever drop the oldest calls
+      .limit(1000);
 
     if (tripsRes.error) {
       setError(tripsRes.error.message);
