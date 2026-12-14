@@ -78,3 +78,21 @@ Every scheduled job that calls an edge function now goes through `sync_track(job
 teams), which posts to Teams once `TEAMS_WEBHOOK_URL` is set, and closes itself on recovery. Pure-SQL jobs are judged from
 `cron.job_run_details`. Housekeeping: cron history kept 14 days, `sync_runs` 30 days. Original cron commands are kept in
 `sync_expectations.original_command` for back-out.
+
+## Retired one-off functions (Dec 14 2026 cleanup)
+
+32 exploration/probe/test edge functions were replaced with a stub that answers HTTP 410 and does nothing. They held live
+Alvys/Samsara credentials and returned raw data to anyone holding the public anon key (`claude-explore-missing-dvir` needed no
+key at all). Delete them in the Supabase dashboard (Edge Functions → function → Delete):
+alvys-explore-truck-documents, claude-explore-missing-dvir, claude-measure-light-speeding, samsara-explore-driver-safety,
+samsara-explore-driver-safety-2, samsara-explore-driver-safety-3, sheet-explore-trips, sheet-explore,
+hyper-alvys-explore-maintenance-dates, claude-probe-alvys-trailers, alvys-explore-drivers, samsara-explore-trailers,
+alvys-explore-check-calls, alvys-explore-driver-events, claude-audit-alvys-maintenance, claude-probe-driver-app-logins,
+claude-probe-dwight-speeding, alvys-explore-loads, claude-probe-trailer-100096, samsara-explore-odometer-miles,
+claude-probe-alvys-scopes, claude-probe-samsara-trailer-miles, alvys-explore-kbx-transfer-type, samsara-explore-hos, alvys-test,
+alvys-explore-trips, samsara-explore-ifta, claude-probe-samsara-devices, alvys-explore-active-trips,
+alvys-explore-checkcalls-endpoint, backtest-driver-weekly-miles, FMCSA_WEB_KEY (a misnamed FMCSA probe, not a secret).
+Their source folders were removed from the repo (git history keeps them). Kept on purpose: alvys-feasibility-review (used by the
+app), empty-mile-diagnose and samsara-vehicle-assignment-audit (read-only diagnostics), and claude-probe-alvys-tenders /
+alvys-sync-tenders (tender work in progress elsewhere). Backup tables audit_speeding_attribution_backup and
+work_orders_backup_20260915 were dropped (20261214100000_drop_backup_tables.sql).
