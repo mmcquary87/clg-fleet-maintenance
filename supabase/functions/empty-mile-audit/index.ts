@@ -1,6 +1,6 @@
 // empty-mile-audit -- weekly payroll check: empty miles Alvys pays vs empty miles the truck actually drove (Samsara).
 // READ-ONLY on Alvys and Samsara; it only writes empty_mile_audit_lines (one row per CLG truck per week). Changes no pay.
-//   week = Monday 00:00 -> next Monday 00:00 Eastern. Trips picked up OR delivered in the week (finished statuses + In Transit).
+//   week = PAYROLL WEEK: Tuesday 00:00 -> next Tuesday 00:00 Eastern (Tuesday through Monday 23:59). Trips picked up OR delivered in the week (finished statuses + In Transit).
 //   Alvys side: trip LoadedMileage prorated over the days the trip spans (picked up -> delivered) so only the miles driven inside the week
 //   count; EmptyMileage counted in the week the trip was picked up (the deadhead ends at pickup).
 //   Samsara side: the truck's ODOMETER (the weekly fuel-energy report overstates miles by 6-32% against odometer and raw GPS, which agree).
@@ -10,7 +10,7 @@
 //   Trucks WITHOUT an ELD (Penske sub trucks, no samsara_vehicle_id) are audited by the TRAILER they haul: the trailer's Samsara GPS track
 //   between pickup and delivery (clipped to the week) vs Alvys loaded miles for that leg. Bobtail/empty-truck miles can't be seen from a trailer,
 //   so Alvys empty miles are shown for these trucks but not verified.
-// Runs Mondays 7 AM ET for the week just ended (pg_cron -> run_empty_mile_audit()), or on demand: POST { "week_start": "YYYY-MM-DD" } (a Monday)
+// Runs Tuesdays 7 AM ET for the payroll week just ended (pg_cron -> run_empty_mile_audit()), or on demand: POST { "week_start": "YYYY-MM-DD" } (a Tuesday)
 // by a signed-in user who can see the Payroll audit page. Secrets: ALVYS_CLIENT_ID/SECRET, SAMSARA_API, SUPABASE_SERVICE_ROLE_KEY.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
@@ -99,9 +99,9 @@ Deno.serve(async (req) => {
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   try {
     const body = await req.json().catch(() => ({}));
-    // Default: the full Monday-Sunday week before the current one.
-    let weekStart: string = body.week_start ?? addDays(addDays(etToday(), -((dow(etToday()) + 6) % 7)), -7);
-    if (dow(weekStart) !== 1) return json({ error: "week_start must be a Monday" }, 400);
+    // Default: the last COMPLETED payroll week (Tuesday through Monday).
+    let weekStart: string = body.week_start ?? addDays(addDays(etToday(), -((dow(etToday()) + 5) % 7)), -7);
+    if (dow(weekStart) !== 2) return json({ error: "week_start must be a Tuesday (payroll weeks run Tuesday to Monday)" }, 400);
     const startUtc = etMidnightUtc(weekStart), endUtc = etMidnightUtc(addDays(weekStart, 7));
 
     const { data: rules } = await admin.from("dispatch_rules").select("key, value_num").like("key", "payroll_audit.%");
@@ -182,7 +182,7 @@ Deno.serve(async (req) => {
       return r ? (r.m as number) : null;
     };
     const eldLines = [...lines.entries()].filter(([, l]) => l.unit.samsara_vehicle_id);
-    // Stored end-of-day odometer readings (unit_odometer_daily): the Sunday before the week and the last Sunday of it.
+    // Stored end-of-day odometer readings (unit_odometer_daily): the Monday before the week and the last Monday of it.
     const dailyBefore = new Map<string, number>(), dailyAfter = new Map<string, number>();
     {
       const unitIds = eldLines.map(([, l]) => l.unit.id);

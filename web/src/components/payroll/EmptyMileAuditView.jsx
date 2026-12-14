@@ -99,7 +99,7 @@ export default function EmptyMileAuditView() {
       <PageHeader
         eyebrow="Payroll"
         title="Empty-mile audit"
-        lede="What Alvys pays as empty miles against what each CLG truck actually drove in Samsara, week by week (Monday to Sunday, Eastern). Read-only: nothing here changes pay. Built every Monday at 7 AM for the week just ended."
+        lede="What Alvys pays as empty miles against what each CLG truck actually drove in Samsara, week by week (payroll week: Tuesday 12:00 AM to Monday 11:59 PM, Eastern). Read-only: nothing here changes pay. Built every Tuesday at 7 AM for the payroll week just ended."
         actions={
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Button size="sm" variant="outline" disabled={!lines.length} onClick={csv}><Download size={14} /> Download CSV</Button>
@@ -110,7 +110,7 @@ export default function EmptyMileAuditView() {
       {note && <div style={{ ...small, marginBottom: 8 }}>{note}</div>}
       {error && <Alert tone="critical" style={{ marginBottom: 10 }}>{error}</Alert>}
       {loading ? <div style={small}>Loading…</div> : weeks.length === 0 ? (
-        <EmptyState>No week has been built yet. It builds automatically Monday at 7 AM.</EmptyState>
+        <EmptyState>No week has been built yet. It builds automatically Tuesday at 7 AM.</EmptyState>
       ) : (
         <>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }} role="group" aria-label="Week">
