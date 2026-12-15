@@ -16,6 +16,9 @@
 // matter how it's since been edited here -- only genuinely new Alvys
 // records get pulled in.
 //
+// The one exception (2026-12-15): an already-imported work order with NO vendor gets the repair shop filled in if Alvys now
+// names one -- never replacing a vendor that's set. Vendor names match ignoring case and extra spaces.
+//
 // Run alvys-sync-equipment FIRST so units already exist to attach to.
 //
 // Requires ALVYS_CLIENT_ID / ALVYS_CLIENT_SECRET secrets + service role.
@@ -124,23 +127,35 @@ function chunk<T>(arr: T[], size: number): T[][] {
 // already-imported records looked "new" and collided with the unique
 // constraint on insert. Page through explicitly so this always sees
 // every existing id, however many there are.
-async function fetchAllExistingMaintenanceIds(supabase: ReturnType<typeof createClient>): Promise<Set<string>> {
+// Also returns which already-imported work orders still have NO vendor (alvys id -> work order id), so a repair shop added in
+// Alvys after the first import can be filled in (see "fill in vendors" below) without touching anything a person has set.
+async function fetchAllExistingMaintenanceIds(supabase: ReturnType<typeof createClient>): Promise<{ ids: Set<string>; noVendor: Map<string, string> }> {
   const ids = new Set<string>();
+  const noVendor = new Map<string, string>();
   const pageSize = 1000;
   let from = 0;
   while (true) {
     const { data, error } = await supabase
       .from("work_orders")
-      .select("alvys_maintenance_id")
+      .select("id, alvys_maintenance_id, vendor_id")
       .not("alvys_maintenance_id", "is", null)
+      .order("id")
       .range(from, from + pageSize - 1);
     if (error) throw error;
-    for (const row of data as any[]) ids.add(row.alvys_maintenance_id);
+    for (const row of data as any[]) {
+      ids.add(row.alvys_maintenance_id);
+      if (!row.vendor_id) noVendor.set(row.alvys_maintenance_id, row.id);
+    }
     if (data.length < pageSize) break;
     from += pageSize;
   }
-  return ids;
+  return { ids, noVendor };
 }
+
+// Vendor names are matched ignoring case and extra spaces ("loves   " is "loves"), so a stray space in Alvys doesn't create a
+// second vendor and split that shop's spend.
+const vendorKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+const cleanName = (name: string) => name.trim().replace(/\s+/g, " ");
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -163,8 +178,10 @@ Deno.serve(async (req) => {
 
     // Insert-only: skip anything already pulled in on a previous run (see
     // header comment) so this is safe to run unattended on a schedule.
-    const existingIds = await fetchAllExistingMaintenanceIds(supabase);
+    const { ids: existingIds, noVendor } = await fetchAllExistingMaintenanceIds(supabase);
     const records = allRecords.filter((r) => !existingIds.has(r.Id));
+    // Already-imported records that have no vendor here but now name a repair shop in Alvys.
+    const vendorFills = allRecords.filter((r) => noVendor.has(r.Id) && r.RepairShop?.Name?.trim());
 
     // Resolve units: match by alvys_asset_id first, fall back to number.
     const { data: units, error: unitsErr } = await supabase.from("units").select("id, number, alvys_asset_id");
@@ -195,17 +212,19 @@ Deno.serve(async (req) => {
       created.forEach((u: any) => unitByNumber.set(u.number.toLowerCase(), u.id));
     }
 
-    // Resolve vendors (RepairShop.Name).
-    const vendorNames = [...new Set(records.map((r) => r.RepairShop?.Name).filter(Boolean))];
+    // Resolve vendors (RepairShop.Name), for new records and for the vendor fill-ins.
     const { data: existingVendors, error: vendorsErr } = await supabase.from("vendors").select("id, name");
     if (vendorsErr) throw vendorsErr;
-    const vendorByName = new Map(existingVendors.map((v: any) => [v.name.toLowerCase(), v.id]));
-    const missingVendorNames = vendorNames.filter((n) => !vendorByName.has(n.toLowerCase()));
+    const vendorByName = new Map<string, string>();
+    for (const v of existingVendors as any[]) if (!vendorByName.has(vendorKey(v.name))) vendorByName.set(vendorKey(v.name), v.id);
+    const missingVendorNames = [...new Map([...records, ...vendorFills]
+      .map((r) => r.RepairShop?.Name).filter((n) => n && n.trim()).map((n: string) => [vendorKey(n), cleanName(n)] as [string, string])).entries()]
+      .filter(([k]) => !vendorByName.has(k)).map(([, name]) => name);
     if (missingVendorNames.length > 0) {
       const { data: createdVendors, error: createVendorErr } = await supabase
         .from("vendors").insert(missingVendorNames.map((name) => ({ name }))).select("id, name");
       if (createVendorErr) throw createVendorErr;
-      createdVendors.forEach((v: any) => vendorByName.set(v.name.toLowerCase(), v.id));
+      createdVendors.forEach((v: any) => vendorByName.set(vendorKey(v.name), v.id));
     }
 
     // Build work_order rows.
@@ -216,7 +235,7 @@ Deno.serve(async (req) => {
         const categoryText = r.Category?.Name || r.Description || "";
         return {
           unit_id: unitId,
-          vendor_id: r.RepairShop?.Name ? vendorByName.get(r.RepairShop.Name.toLowerCase()) : null,
+          vendor_id: r.RepairShop?.Name?.trim() ? vendorByName.get(vendorKey(r.RepairShop.Name)) ?? null : null,
           category: classifyCategory(categoryText),
           description: categoryText || r.Comments || null,
           cost: r.Amount?.Amount ?? 0,
@@ -246,8 +265,25 @@ Deno.serve(async (req) => {
       inserted += batch.length;
     }
 
+    // Fill in vendors: only on work orders that still have none (vendor_id is null is re-checked in the update itself), so a
+    // vendor a person set here is never replaced.
+    let vendorsFilled = 0;
+    for (const batch of chunk(vendorFills, 20)) {
+      const results = await Promise.all(batch.map((r) => {
+        const vendorId = vendorByName.get(vendorKey(r.RepairShop.Name));
+        if (!vendorId) return Promise.resolve({ data: [], error: null });
+        return supabase.from("work_orders").update({ vendor_id: vendorId })
+          .eq("id", noVendor.get(r.Id)!).is("vendor_id", null).select("id");
+      }));
+      for (const { data, error: fillErr } of results as any[]) {
+        if (fillErr) throw fillErr;
+        vendorsFilled += data?.length ?? 0;
+      }
+    }
+
     return new Response(JSON.stringify({
       recordsFoundInAlvys: allRecords.length,
+      vendorsFilledOnExisting: vendorsFilled,
       alreadyImported: allRecords.length - records.length,
       newRecordsThisRun: records.length,
       unitsCreatedForOrphans: missingUnits.size,

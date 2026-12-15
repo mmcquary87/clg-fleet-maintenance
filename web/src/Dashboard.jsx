@@ -129,7 +129,9 @@ export default function Dashboard({ session }) {
   // Phone shell: the nav is a slide-over menu opened from the top bar's hamburger (see Sidebar).
   const isMobile = useIsMobile();
   const [menuOpen, setMenuOpen] = useState(false);
-  const navigate = (id) => { setTab(id); setMenuOpen(false); };
+  // A vendor filter only carries over when coming from the Vendors page; the menu always opens Work orders unfiltered.
+  const [woInitialVendorId, setWoInitialVendorId] = useState(null);
+  const navigate = (id) => { setTab(id); setMenuOpen(false); setWoInitialVendorId(null); };
   const [woInitialCategory, setWoInitialCategory] = useState(null);
   const { profile, isAdmin, canUseMechanicQueue: roleMechanicQueue } = useProfile(session.user.id);
   const brainAccess = useBrainAccess(session.user.id);
@@ -172,8 +174,9 @@ export default function Dashboard({ session }) {
     try { localStorage.setItem(LAST_TAB_STORAGE_KEY, tab); } catch { /* ignore */ }
   }, [tab]);
 
-  const goToWorkOrders = (category) => {
+  const goToWorkOrders = (category, vendorId) => {
     setWoInitialCategory(category ?? null);
+    setWoInitialVendorId(vendorId ?? null);
     setTab("workorders");
   };
 
@@ -248,7 +251,7 @@ export default function Dashboard({ session }) {
           {effectiveTab === "board" && <Board onGoToUnits={() => setTab("units")} />}
           {effectiveTab === "tracking" && <TrackingView />}
           {effectiveTab === "reloads" && <ReloadsView />}
-          {effectiveTab === "workorders" && <WorkOrdersView initialCategory={woInitialCategory} isAdmin={isAdmin} />}
+          {effectiveTab === "workorders" && <WorkOrdersView key={woInitialVendorId || "all"} initialCategory={woInitialCategory} initialVendorId={woInitialVendorId} isAdmin={isAdmin} />}
           {effectiveTab === "receiptInbox" && !isMechanic && <ReceiptInboxView />}
           {effectiveTab === "intake" && <IntakeWizard onDone={() => setTab("board")} />}
           {effectiveTab === "spend" && (
@@ -260,7 +263,7 @@ export default function Dashboard({ session }) {
           )}
           {effectiveTab === "operations" && <OperationsView />}
           {effectiveTab === "units" && <UnitsView canViewAssetLifecycle={profile?.role !== "mechanic"} />}
-          {effectiveTab === "vendors" && <VendorsView />}
+          {effectiveTab === "vendors" && <VendorsView isAdmin={isAdmin} onGoToWorkOrders={(vendorId) => goToWorkOrders(null, vendorId)} />}
           {effectiveTab === "insurance" && !isMechanic && <InsuranceView onGoToUnits={() => setTab("units")} />}
           {effectiveTab === "inspections" && <InspectionsView onGoToWorkOrders={goToWorkOrders} onGoToUnits={() => setTab("units")} />}
           {effectiveTab === "roster" && <RosterView session={session} />}

@@ -30,7 +30,9 @@ const cleanTerm = (s) => s.trim().replace(/[,()%*\\]/g, " ").replace(/\s+/g, " "
 //               description, complaint, unit number or vendor name, however old.
 // Without this, an old voided duplicate was invisible on the Voided tab and to
 // search until "Load more" had walked far enough down the list (found 2026-11-23).
-export function useAllWorkOrders(range, { voidedOnly = false, search = "" } = {}) {
+//   vendorId    only this vendor's work orders ("none" = work orders with no vendor on file); applied in the query, so it
+//               covers every page, not just the rows already loaded.
+export function useAllWorkOrders(range, { voidedOnly = false, search = "", vendorId = null } = {}) {
   const [orders, setOrders] = useState([]);
   const [page, setPage] = useState(0); // 0-indexed page of PAGE_SIZE, inclusive of all pages up to and including this one
   const [hasMore, setHasMore] = useState(false);
@@ -51,6 +53,8 @@ export function useAllWorkOrders(range, { voidedOnly = false, search = "" } = {}
 
     if (range?.start) query = query.gte("date_opened", range.start);
     if (range?.end) query = query.lte("date_opened", range.end);
+    if (vendorId === "none") query = query.is("vendor_id", null);
+    else if (vendorId) query = query.eq("vendor_id", vendorId);
 
     const { data, error: err } = await query;
     if (err) {
@@ -67,7 +71,7 @@ export function useAllWorkOrders(range, { voidedOnly = false, search = "" } = {}
     }
     setLoading(false);
     setLoadingMore(false);
-  }, [range?.start, range?.end]);
+  }, [range?.start, range?.end, vendorId]);
 
   const load = useCallback(() => fetchThrough(0), [fetchThrough]);
   const loadMore = useCallback(() => fetchThrough(page + 1, { silent: true }), [fetchThrough, page]);
@@ -88,6 +92,8 @@ export function useAllWorkOrders(range, { voidedOnly = false, search = "" } = {}
       if (range?.start) q = q.gte("date_opened", range.start);
       if (range?.end) q = q.lte("date_opened", range.end);
       if (voidedOnly) q = q.eq("voided", true);
+      if (vendorId === "none") q = q.is("vendor_id", null);
+      else if (vendorId) q = q.eq("vendor_id", vendorId);
       if (term.length >= 2) {
         const like = `%${term}%`;
         const [{ data: us }, { data: vs }] = await Promise.all([
@@ -104,7 +110,7 @@ export function useAllWorkOrders(range, { voidedOnly = false, search = "" } = {}
       setExtra(err ? [] : (data ?? []));
     }, term.length >= 2 ? 300 : 0);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [wantExtra, voidedOnly, term, range?.start, range?.end]);
+  }, [wantExtra, voidedOnly, term, range?.start, range?.end, vendorId]);
 
   const extraRows = wantExtra ? extra : [];
   const merged = extraRows.length === 0 ? orders : (() => {

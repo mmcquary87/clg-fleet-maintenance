@@ -10,7 +10,8 @@ import { supabase } from "../lib/supabaseClient";
 // once a shop has more open items in a range than one page holds. This
 // hook is the source of truth for those numbers regardless of how much of
 // the list has actually been loaded/paged into view.
-export function useWorkOrderStats(range) {
+// vendorId: same as useAllWorkOrders ("none" = no vendor on file), so the counts match a vendor-filtered list.
+export function useWorkOrderStats(range, vendorId = null) {
   const [stats, setStats] = useState({
     total: 0, needsApproval: 0, open: 0, inProgress: 0, closed: 0, voided: 0, totalCostOpenAndClosed: 0,
   });
@@ -27,6 +28,8 @@ export function useWorkOrderStats(range) {
       let query = supabase.from("work_orders").select("status, voided, approval_status, cost").order("id").range(from, from + 999);
       if (range?.start) query = query.gte("date_opened", range.start);
       if (range?.end) query = query.lte("date_opened", range.end);
+      if (vendorId === "none") query = query.is("vendor_id", null);
+      else if (vendorId) query = query.eq("vendor_id", vendorId);
       const { data, error: err } = await query;
       if (err) {
         setError(err.message);
@@ -47,7 +50,7 @@ export function useWorkOrderStats(range) {
       totalCostOpenAndClosed: rows.reduce((s, o) => s + (o.voided ? 0 : Number(o.cost) || 0), 0),
     });
     setLoading(false);
-  }, [range?.start, range?.end]);
+  }, [range?.start, range?.end, vendorId]);
 
   useEffect(() => {
     load();
