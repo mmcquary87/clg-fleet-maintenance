@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Plus, Loader2, Pencil, Search } from "lucide-react";
+import { Plus, Loader2, Pencil, Search, Download } from "lucide-react";
 import { Button, Badge, Alert, Input, Page, PageHeader } from "../../ds";
 import { useVendors } from "../../hooks/useVendors";
 import { useVendorActivity } from "../../hooks/useVendorActivity";
@@ -9,6 +9,7 @@ import DateRangeFilter from "../DateRangeFilter";
 import VendorForm from "./VendorForm";
 import VendorDetail from "./VendorDetail";
 import DuplicateVendorsPanel from "./DuplicateVendorsPanel";
+import { downloadCsv } from "../../lib/exportCsv";
 
 function fmtMoney(n) {
   return "$" + Math.round(n).toLocaleString();
@@ -137,6 +138,20 @@ export default function VendorsView({ isAdmin, onGoToWorkOrders }) {
   }, [sortedVendors, query, showAll, spendBy, byVendorId]);
   const hiddenCount = query.trim() || showAll ? 0 : sortedVendors.length - visible.length;
 
+  const exportVendors = () => {
+    downloadCsv(`vendors-${new Date().toISOString().slice(0, 10)}.csv`, visible, [
+      { label: "Vendor", value: (v) => v.name },
+      { label: "Specialty", value: (v) => v.specialty_category || "" },
+      { label: "Invoices", value: (v) => spendBy[v.id]?.jobs ?? 0 },
+      { label: "Spend", value: (v) => Math.round((spendBy[v.id]?.spend ?? 0) * 100) / 100 },
+      { label: "Last invoice", value: (v) => spendBy[v.id]?.lastClosed ? String(spendBy[v.id].lastClosed).slice(0, 10) : "" },
+      { label: "Open jobs", value: (v) => spendBy[v.id]?.openJobs ?? 0 },
+      { label: "Contact name", value: (v) => v.contact_name || "" },
+      { label: "Phone", value: (v) => v.phone || v.contact || "" },
+      { label: "Email", value: (v) => v.contact_email || "" },
+    ]);
+  };
+
   if (openVendor) {
     return <VendorDetail vendor={openVendor} onBack={() => setOpenVendor(null)} onGoToWorkOrders={onGoToWorkOrders} />;
   }
@@ -150,6 +165,7 @@ export default function VendorsView({ isAdmin, onGoToWorkOrders }) {
               ? `${holdingCount} currently holding a unit of yours${owingCount > 0 ? `, ${owingCount} without an estimate on file` : ""}.`
               : "None currently holding a unit."} Click a vendor to see its invoices.</>}
         actions={<>
+<Button size="sm" variant="outline" iconLeft={<Download size={14} />} disabled={visible.length === 0 || loading || spendLoading} onClick={exportVendors}>Export CSV</Button>
 <Button size="sm" iconLeft={<Plus size={16} />} onClick={() => { setShowForm(true); setEditing(null); }}>New vendor</Button>
         </>}
       />

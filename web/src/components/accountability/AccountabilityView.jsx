@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Loader2, Pencil, Trash2 } from "lucide-react";
+import { Loader2, Pencil, Trash2, Download } from "lucide-react";
 import { Button, Eyebrow, Input, Select, StatBlock, StatusPill, Table } from "../../ds";
 import { useDriverIncidents } from "../../hooks/useDriverIncidents";
 import { useDriverNames } from "../../hooks/useDriverNames";
@@ -7,6 +7,7 @@ import LogIncidentForm from "./LogIncidentForm";
 import EditIncidentForm from "./EditIncidentForm";
 import SpeedingCoachingSuggestions from "./SpeedingCoachingSuggestions";
 import { APPEAL_STATUSES, COACHING_STAGES, SEVERITIES } from "../../lib/accountabilityEnums";
+import { downloadCsv } from "../../lib/exportCsv";
 
 const SEVERITY_TONE = { Minor: "neutral", Moderate: "yellow", Heavy: "red", Severe: "red" };
 const FINE_TONE = { Yes: "red", No: "neutral", Review: "yellow" };
@@ -302,6 +303,19 @@ export default function AccountabilityView({ session }) {
     (b.event_date ?? "").localeCompare(a.event_date ?? "") ||
     (a.coaching_call_id ?? a.id).localeCompare(b.coaching_call_id ?? b.id));
 
+  const exportIncidents = () => {
+    downloadCsv(`driver-accountability-${new Date().toISOString().slice(0, 10)}.csv`, ordered, [
+      { label: "Date", value: (i) => i.event_date || "" },
+      { label: "Driver", value: (i) => i.driver_name || "" },
+      { label: "Infraction", value: (i) => i.infraction_name || "" },
+      { label: "Severity", value: (i) => i.severity || "" },
+      { label: "Stage", value: (i) => i.coaching_stage || "" },
+      { label: "Fine eligible", value: (i) => i.fine_eligibility || "" },
+      { label: "Appeal", value: (i) => i.appeal_status || "" },
+      { label: "Issued by", value: (i) => i.issued_by || "" },
+    ]);
+  };
+
   const rows = ordered.map((i) => ({
     ...i,
     infractionCell: (
@@ -445,7 +459,10 @@ export default function AccountabilityView({ session }) {
       <div id="incident-list" style={{ marginTop: 20 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 6, fontSize: 12.5, color: "var(--clg-text-muted)" }}>
           <span>{filtersActive ? `Showing ${filtered.length} of ${incidents.length} incidents` : `${incidents.length} incident${incidents.length === 1 ? "" : "s"}`}</span>
-          {filtersActive && <Button size="sm" variant="outline" onClick={() => setFilters(EMPTY_FILTERS)}>Clear filters</Button>}
+          <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap" }}>
+            {filtersActive && <Button size="sm" variant="outline" onClick={() => setFilters(EMPTY_FILTERS)}>Clear filters</Button>}
+            <Button size="sm" variant="outline" iconLeft={<Download size={14} />} disabled={ordered.length === 0} onClick={exportIncidents}>Export CSV</Button>
+          </span>
         </div>
         <Table mobile="cards" columns={columns} rows={rows} />
         {incidents.length === 0 ? (

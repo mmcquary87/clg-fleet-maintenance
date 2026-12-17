@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { Loader2 } from "lucide-react";
-import { StatusPill, Select, Alert, Page, PageHeader } from "../../../ds";
+import { Loader2, Download } from "lucide-react";
+import { Button, StatusPill, Select, Alert, Page, PageHeader } from "../../../ds";
 import { useContacts } from "../../../hooks/useContacts";
+import { downloadCsv } from "../../../lib/exportCsv";
 
 const FILTER_OPTIONS = [
   { value: "everyone", label: "Everyone" },
@@ -19,6 +20,18 @@ export default function ContactsView({ onOpenContact }) {
     return true;
   }), [contacts, filter]);
 
+  // Phone/email are left blank for do-not-contact people, same as the list shows.
+  const exportContacts = () => {
+    downloadCsv(`recruiting-contacts-${new Date().toISOString().slice(0, 10)}.csv`, filtered, [
+      { label: "Name", value: (c) => [c.first_name, c.last_name].filter(Boolean).join(" ") || "Unnamed" },
+      { label: "Account", value: (c) => c.accountName || "" },
+      { label: "Role", value: (c) => (c.role || "").replace(/_/g, " ") },
+      { label: "Phone", value: (c) => (c.do_not_contact ? "" : c.phone || "") },
+      { label: "Email", value: (c) => (c.do_not_contact ? "" : c.email || "") },
+      { label: "Do not contact", value: (c) => (c.do_not_contact ? "Yes" : "No") },
+    ]);
+  };
+
   return (
     <Page maxWidth={1000}>
       <PageHeader
@@ -28,6 +41,7 @@ export default function ContactsView({ onOpenContact }) {
 <div style={{ width: 170 }}>
           <Select options={FILTER_OPTIONS} value={filter} onChange={(e) => setFilter(e.target.value)} />
         </div>
+<Button size="sm" variant="outline" iconLeft={<Download size={14} />} disabled={loading || filtered.length === 0} onClick={exportContacts}>Export CSV</Button>
         </>}
       />
 

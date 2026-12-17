@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Copy, Mail, Plus, RefreshCw, Check } from "lucide-react";
+import { Copy, Mail, Plus, RefreshCw, Check, Download } from "lucide-react";
 import { Alert, Badge, Button, Card, EmptyState, FilterChip, Input, Page, PageHeader, Select } from "../../ds";
 import { useNextMoves } from "../../hooks/useNextMoves";
+import { downloadCsv } from "../../lib/exportCsv";
 
 // Dispatch > Next moves. OS proposes the next action and drafts the message; a person reviews, sends (copy / open in
 // email) and marks it sent. Nothing here contacts a driver, customer or vendor on its own.
@@ -80,6 +81,22 @@ export default function NextMovesView() {
   const [note, setNote] = useState(null);
   const shown = moves.filter((m) => m.status === filter);
   const counts = Object.fromEntries(STATUS_FILTERS.map(([k]) => [k, moves.filter((m) => m.status === k).length]));
+  const PRIORITY = { 1: "Do first", 2: "Normal", 3: "Later" };
+  const exportMoves = () => {
+    downloadCsv(`next-moves-${filter}-${new Date().toISOString().slice(0, 10)}.csv`, shown, [
+      { label: "Title", value: (m) => m.title || "" },
+      { label: "Kind", value: (m) => (m.kind || "").replace(/_/g, " ") },
+      { label: "Source", value: (m) => (m.source === "rule" ? "Suggested by OS" : "Added") },
+      { label: "Audience", value: (m) => AUDIENCE[m.audience] || m.audience || "" },
+      { label: "Recipient", value: (m) => m.recipient_name || "" },
+      { label: "Contact", value: (m) => m.recipient_contact || "" },
+      { label: "Channel", value: (m) => m.channel || "" },
+      { label: "Priority", value: (m) => PRIORITY[m.priority] || m.priority || "" },
+      { label: "Status", value: (m) => m.status || "" },
+      { label: "Why", value: (m) => m.why || "" },
+      { label: "Created (ET)", value: (m) => fmt(m.created_at) },
+    ]);
+  };
   return (
     <Page maxWidth={980}>
       <PageHeader
@@ -89,6 +106,7 @@ export default function NextMovesView() {
         actions={
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Button size="sm" variant="outline" disabled={checking} onClick={async () => setNote(await checkNow() || "Checked — new suggestions appear below")}><RefreshCw size={14} /> Check now</Button>
+            <Button size="sm" variant="outline" iconLeft={<Download size={14} />} disabled={loading || shown.length === 0} onClick={exportMoves}>Export CSV</Button>
             <Button size="sm" onClick={() => setAdding(true)}><Plus size={14} /> Add a move</Button>
           </div>
         }

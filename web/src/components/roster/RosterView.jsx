@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Plus, Loader2, History, ListChecks, ShieldAlert, Search } from "lucide-react";
+import { Plus, Loader2, History, ListChecks, ShieldAlert, Search, Download } from "lucide-react";
 import { Card, Badge, Button, Alert, Input, Page, PageHeader } from "../../ds";
 import { useRoster } from "../../hooks/useRoster";
 import { useProfile } from "../../hooks/useProfile";
@@ -8,6 +8,7 @@ import { useIsMobile } from "../../hooks/useIsMobile";
 import { rosterStatus, statusTone, daysRemaining } from "../../lib/rosterStatus";
 import { complianceStatus, worstStatus } from "../../lib/driverCompliance";
 import RosterFormModal from "./RosterFormModal";
+import { downloadCsv } from "../../lib/exportCsv";
 
 const COMPLIANCE_TONE = { expired: "critical", critical: "critical", warning: "accent", unknown: "neutral", ok: "brand" };
 const COMPLIANCE_LABEL = {
@@ -202,6 +203,19 @@ export default function RosterView({ session }) {
     ? rows.filter((r) => (r.driver_name || "").toLowerCase().includes(query.trim().toLowerCase()))
     : rows;
 
+  const exportRoster = () => {
+    downloadCsv(`driver-roster-${new Date().toISOString().slice(0, 10)}.csv`, visibleRows, [
+      { label: "Driver", value: (r) => r.driver_name || "" },
+      { label: "Status", value: (r) => rosterStatus(r) },
+      { label: "Reason", value: (r) => r.unavailable_reason || "" },
+      { label: "Start", value: (r) => r.start_date || "" },
+      { label: "End", value: (r) => r.end_date || "" },
+      { label: "Days remaining", value: (r) => daysRemaining(r.start_date, r.end_date) ?? "" },
+      { label: "Approval", value: (r) => r.approval || "" },
+      { label: "Effective", value: (r) => r.effective_date || "" },
+    ]);
+  };
+
   const handleSave = async (existingRow, patch, meta) => {
     try {
       await saveRow(existingRow, patch, meta);
@@ -230,6 +244,9 @@ export default function RosterView({ session }) {
         lede="Feeds Planning Horizon Compliance (KPI 1) and Driver Utilization / Capacity KPIs (4, 11, 13) once reliably maintained."
         marginBottom={16}
         actions={<>
+{view === "roster" && (
+          <Button size="sm" variant="outline" iconLeft={<Download size={14} />} disabled={loading || visibleRows.length === 0} onClick={exportRoster}>Export CSV</Button>
+        )}
 {canEditRoster && (
           <Button size="sm" iconLeft={<Plus size={15} />} onClick={() => setEditingRow(null)}>Add record</Button>
         )}

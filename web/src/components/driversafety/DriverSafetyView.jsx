@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
-import { Eyebrow, StatBlock, Table, FilterChip } from "../../ds";
+import { Loader2, Download } from "lucide-react";
+import { Button, Eyebrow, StatBlock, Table, FilterChip } from "../../ds";
 import { useDriverSafety } from "../../hooks/useDriverSafety";
 import { useFleetScoreHistory } from "../../hooks/useFleetScoreHistory";
 import IncidentMap from "./IncidentMap";
@@ -10,6 +10,7 @@ import DriverPointBreakdown from "./DriverPointBreakdown";
 import CoverageIssuesBanner from "./CoverageIssuesBanner";
 import DriverAppSignoutBanner from "./DriverAppSignoutBanner";
 import DateRangeFilter from "../DateRangeFilter";
+import { downloadCsv } from "../../lib/exportCsv";
 
 // Same hues as StatusPill's TONES (not a new categorical palette) -- bars
 // need the saturated text color, not the pale pill background, to read at
@@ -210,6 +211,21 @@ function RankingsTable({ ranked, range }) {
 
   const visible = showAll ? rows : rows.slice(0, TABLE_PAGE_SIZE);
 
+  // Exports every driver matching the band filter, in the current sort order (not just the first page shown).
+  const exportRankings = () => {
+    downloadCsv(`driver-scorecard-${new Date().toISOString().slice(0, 10)}.csv`, sortRows(filtered, sortBy, sortDir), [
+      { label: "Rank", value: (r) => r.rank ?? "" },
+      { label: "Driver", value: (r) => r.driver_name || "" },
+      { label: "Score", value: (r) => round1(r.overall_score) ?? "" },
+      { label: "Band", value: (r) => BAND_LABEL[r.score_band] || "" },
+      { label: "Speeding", value: (r) => round1(r.speeding_score) ?? "" },
+      { label: "Safety", value: (r) => round1(r.safety_score) ?? "" },
+      { label: "HOS", value: (r) => round1(r.hos_score) ?? "" },
+      { label: "Miles", value: (r) => (r.miles_driven == null ? "" : Math.round(r.miles_driven)) },
+      { label: "Events/1K mi", value: (r) => round1(SORT_ACCESSORS.eventsPer1k(r)) ?? "" },
+    ]);
+  };
+
   return (
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 0", flexWrap: "wrap", gap: 8 }}>
@@ -220,6 +236,7 @@ function RankingsTable({ ranked, range }) {
               {b === "all" ? "All" : BAND_LABEL[b]}
             </FilterChip>
           ))}
+          <Button size="sm" variant="outline" iconLeft={<Download size={14} />} disabled={filtered.length === 0} onClick={exportRankings}>Export CSV</Button>
         </div>
       </div>
       <Table mobile="cards" columns={COLUMNS} rows={visible} sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
