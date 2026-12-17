@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
-import { Loader2, AlertTriangle, Clock, TrendingDown, Search } from "lucide-react";
-import { Alert, Badge, Input, EmptyState, Page, PageHeader } from "../../ds";
+import { Loader2, AlertTriangle, Clock, TrendingDown, Search, Download } from "lucide-react";
+import { Alert, Badge, Button, Input, EmptyState, Page, PageHeader } from "../../ds";
 import { useReloadGaps } from "../../hooks/useReloadGaps";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import UnitDrawer from "../shared/UnitDrawer";
+import { downloadCsv } from "../../lib/exportCsv";
 
 function fmtDeadline(iso) {
   return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -84,6 +85,38 @@ export default function ReloadsView() {
     [highDeadhead, query]
   );
 
+  // One file covering all three sections as currently filtered, tagged by section.
+  const exportRows = [
+    ...visibleNoPlan.map((d) => ({ section: "No plan", driver: d.name, fleet: d.fleet_name })),
+    ...visibleGaps.map((row) => ({
+      section: "Reload gap ahead", driver: row.driver.name, unit: row.current.unit?.number, load: row.current.load_number,
+      location: row.current.delivery_name, delivers: fmtDeadline(row.deadline),
+      nextLoad: row.next ? [row.next.load_number, row.next.pickup_name].filter(Boolean).join(" · ") : "Nothing booked yet",
+      gapHours: row.gapHours == null ? "" : Math.round(row.gapHours * 10) / 10,
+    })),
+    ...visibleDeadheads.map((row) => ({
+      section: "Long deadhead ahead", driver: row.driver.name, unit: row.trip.unit?.number, load: row.trip.load_number,
+      location: row.trip.pickup_name, emptyMiles: Math.round(row.trip.empty_miles), totalMiles: Math.round(row.trip.total_miles),
+      emptyPct: Math.round(row.emptyMilePct * 10) / 10,
+    })),
+  ];
+  const exportReloads = () => {
+    downloadCsv(`reloads-${new Date().toISOString().slice(0, 10)}.csv`, exportRows, [
+      { label: "Section", value: (r) => r.section },
+      { label: "Driver", value: (r) => r.driver || "" },
+      { label: "Fleet", value: (r) => r.fleet || "" },
+      { label: "Unit", value: (r) => r.unit || "" },
+      { label: "Load", value: (r) => r.load || "" },
+      { label: "Delivery / pickup", value: (r) => r.location || "" },
+      { label: "Delivers", value: (r) => r.delivers || "" },
+      { label: "Next load", value: (r) => r.nextLoad || "" },
+      { label: "Gap hours", value: (r) => r.gapHours ?? "" },
+      { label: "Empty miles", value: (r) => r.emptyMiles ?? "" },
+      { label: "Total miles", value: (r) => r.totalMiles ?? "" },
+      { label: "Empty %", value: (r) => r.emptyPct ?? "" },
+    ]);
+  };
+
   return (
     <Page maxWidth={1100}>
       <PageHeader
@@ -97,6 +130,7 @@ export default function ReloadsView() {
           <Search size={14} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--clg-cool)" }} />
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Look up a driver or unit…" style={{ paddingLeft: 30 }} />
         </div>
+<Button size="sm" variant="outline" iconLeft={<Download size={14} />} disabled={loading || exportRows.length === 0} onClick={exportReloads}>Export CSV</Button>
         </>}
       />
 

@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
-import { Plus, Loader2, History, CalendarClock, ListChecks, Inbox, Check, X } from "lucide-react";
+import { Plus, Loader2, History, CalendarClock, ListChecks, Inbox, Check, X, Download } from "lucide-react";
 import { Card, Badge, Button, Alert, Page, PageHeader } from "../../ds";
 import { useHomeTime } from "../../hooks/useHomeTime";
 import { useHomeTimeRequests } from "../../hooks/useHomeTimeRequests";
 import { useProfile } from "../../hooks/useProfile";
 import { describeCadence, nextOccurrences } from "../../lib/homeTimeSchedule";
 import HomeTimeFormModal from "./HomeTimeFormModal";
+import { downloadCsv } from "../../lib/exportCsv";
 
 function requestStatusTone(status) {
   if (status === "approved") return "brand";
@@ -39,6 +40,29 @@ export default function HomeTimeView({ session }) {
     entries.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.row.driver_name.localeCompare(b.row.driver_name)));
     return entries;
   }, [rows]);
+
+  // Exports the table on the current tab: standing schedules, or the upcoming home-time dates.
+  const exportList = () => {
+    const day = todayStr();
+    if (view === "upcoming") {
+      downloadCsv(`home-time-upcoming-${day}.csv`, upcoming, [
+        { label: "Date", value: (u) => u.date },
+        { label: "Driver", value: (u) => u.row.driver_name || "" },
+        { label: "Pattern", value: (u) => describeCadence(u.row) },
+      ]);
+      return;
+    }
+    downloadCsv(`home-time-schedules-${day}.csv`, rows, [
+      { label: "Driver", value: (r) => r.driver_name || "" },
+      { label: "Pattern", value: (r) => describeCadence(r) },
+      { label: "Effective start", value: (r) => r.effective_start_date || "" },
+      { label: "Effective end", value: (r) => r.effective_end_date || "ongoing" },
+      { label: "Approval", value: (r) => r.approval || "" },
+      { label: "Notes", value: (r) => r.notes || "" },
+    ]);
+  };
+  const exportable = view === "schedules" || view === "upcoming";
+  const exportCount = view === "upcoming" ? upcoming.length : rows.length;
 
   const handleSave = async (existingRow, patch, meta) => {
     try {
@@ -80,6 +104,9 @@ export default function HomeTimeView({ session }) {
         lede="Standing recurring commitments — feeds Driver Schedule Adherence (KPI 17) once compared against actual activity."
         marginBottom={16}
         actions={<>
+{exportable && (
+          <Button size="sm" variant="outline" iconLeft={<Download size={14} />} disabled={loading || exportCount === 0} onClick={exportList}>Export CSV</Button>
+        )}
 {canEditRoster && (
           <Button size="sm" iconLeft={<Plus size={15} />} onClick={() => setEditingRow(null)}>Add schedule</Button>
         )}

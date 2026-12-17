@@ -1,6 +1,8 @@
-import { StatusPill, Table } from "../../ds";
+import { Download } from "lucide-react";
+import { Button, StatusPill, Table } from "../../ds";
 import { useDispatchHygiene } from "../../hooks/useDispatch";
 import { Loading, PageShell, LoadError, fmtET } from "./dispatchShared";
+import { downloadCsv } from "../../lib/exportCsv";
 
 const SECTIONS = [
   { type: "scorecard_risk", title: "Scorecard risk", tone: "red", blurb: "Past original LBT and not picked up. One business day or less left of the 2-day grace, or already on the customer's scorecard." },
@@ -30,6 +32,22 @@ export default function DispatchCleanupView() {
     ? "The board is clean."
     : counts.filter((c) => c.n > 0).map((c) => `${c.n} ${c.title.toLowerCase()}`).join(", ") + ".";
 
+  // Same rows and order as the sections below, tagged with the issue they are listed under.
+  const exportRows = SECTIONS.flatMap((s) => rows.filter((r) => r.issue_type === s.type).map((r) => ({ ...r, issueTitle: s.title })));
+  const exportIssues = () => {
+    downloadCsv(`board-cleanup-${new Date().toISOString().slice(0, 10)}.csv`, exportRows, [
+      { label: "Issue", value: (r) => r.issueTitle },
+      { label: "Load", value: (r) => r.load_number || "" },
+      { label: "Customer", value: (r) => r.customer_name || "" },
+      { label: "Status", value: (r) => r.status || "" },
+      { label: "Driver", value: (r) => r.driver_name || "Unassigned" },
+      { label: "Time (ET)", value: (r) => (r.at_time ? fmtET(r.at_time) : "") },
+      { label: "Original LBT (ET)", value: (r) => (r.original_lbt ? fmtET(r.original_lbt) : "") },
+      { label: "What's wrong", value: (r) => r.detail || "" },
+      { label: "Suggestion", value: (r) => r.suggestion || "" },
+    ]);
+  };
+
   return (
     <PageShell
       eyebrow="Dispatch"
@@ -37,7 +55,10 @@ export default function DispatchCleanupView() {
       lede="Loads in the 7-day window that need attention so original dates are never lost and nothing slips onto a customer scorecard. This list only flags — nothing here changes Alvys."
     >
       <LoadError error={error} what="the board checks" />
-      <div style={{ marginTop: 14, fontSize: 14, fontWeight: 600, color: "var(--clg-navy)" }}>{lede}</div>
+      <div style={{ marginTop: 14, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+        <div style={{ fontSize: 14, fontWeight: 600, color: "var(--clg-navy)" }}>{lede}</div>
+        <Button size="sm" variant="outline" iconLeft={<Download size={14} />} disabled={exportRows.length === 0} onClick={exportIssues}>Export CSV</Button>
+      </div>
 
       {counts.filter((c) => c.n > 0).map((s) => {
         const items = rows.filter((r) => r.issue_type === s.type);

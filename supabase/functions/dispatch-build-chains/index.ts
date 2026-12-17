@@ -17,6 +17,12 @@
 // Fleets: flatbed-fleet drivers are only chained onto flatbed freight and van drivers never are (see rules
 // fleet.flatbed_names / fleet.flatbed_pickups).
 // Crossville: times are never changed -- a load is only chained if the SET appointment can be met.
+// Utilization (2026-12-17): a driver who delivers with real drive time left that day (Samsara drive/shift clock) must not
+// sit for a reload 1-2 days out. Their next pickup has to start within `planning.max_idle_hours` of being empty; if no load
+// fits, the chain stops there and the gap names the market and the hours to fill ("source a load"), including the later
+// reload that was skipped. Only a driver with little time left that day (under `planning.min_drive_hours_for_reload` of
+// drive, or of shift) may wait for a next-day pickup, and only up to their 10-hour reset plus `planning.max_idle_hours`.
+// Every hour of waiting also costs `chain_weight_idle_per_hour` in the score, so a load that keeps the truck rolling wins.
 // Drivers are chained in rank order (Flex first); the first driver to take a load keeps it (the skill's
 // "next-best option" conflict rule is not implemented yet).
 //
@@ -90,12 +96,17 @@ Deno.serve(async (req) => {
     const flatFleets = new Set(ruleText("fleet.flatbed_names").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean));
     const flatPickups = new Set(ruleText("fleet.flatbed_pickups").split(";").map((x) => x.trim().toLowerCase()).filter(Boolean));
     const isFlatLoad = (city?: string | null, st?: string | null) => !!city && flatPickups.has(`${city}, ${st ?? ""}`.trim().toLowerCase());
+    const maxIdle = rule("planning.max_idle_hours", 6), minDriveForReload = rule("planning.min_drive_hours_for_reload", 3);
+    const resetH = rule("planning.reset_hours", 10), wIdle = rule("chain_weight_idle_per_hour", -2);
     const now = Date.now();
 
     const { data: drivers, error: dErr } = await admin.from("dispatch_driver_capacity_v").select("*").order("rank_order");
     if (dErr) throw dErr;
     const { data: loadsRaw, error: lErr } = await admin.from(includeCapLog ? "dispatch_load_facts_all_v" : "dispatch_load_facts_v").select("*").is("picked_up_at", null);
     if (lErr) throw lErr;
+    // Today's Samsara clocks per truck (drive / shift remaining), for the same-day utilization rule.
+    const { data: hosRows } = await admin.from("unit_hos_status").select("unit_id, drive_remaining_minutes, shift_remaining_minutes");
+    const hosByUnit = new Map((hosRows ?? []).map((h: any) => [h.unit_id, h]));
     const { data: pressure } = await admin.from("dispatch_market_pressure_v").select("market, day, gap, is_watch");
     const { data: markets } = await admin.from("dispatch_markets").select("name, city, state");
 
@@ -133,6 +144,14 @@ Deno.serve(async (req) => {
       let milesLeft = Number(d.usable_miles);
       let emptyPoint: string = d.empty_point;
       const driverFlat = flatFleets.has(String(d.fleet_name ?? "").trim().toLowerCase());
+      // Daily clock at the empty point: today's drive/shift left minus the drive to get empty; a full reset if the driver
+      // won't be empty until after a 10-hour break anyway. Unknown clock = treated as a full day (flagged in the why).
+      const hos: any = hosByUnit.get(d.unit_id);
+      const toEmptyH = Number(d.miles_to_empty ?? 0) / speed;
+      let driveToday = hos ? Math.max(0, Number(hos.drive_remaining_minutes) / 60 - toEmptyH) : 11;
+      let shiftToday = hos ? Math.max(0, Number(hos.shift_remaining_minutes) / 60 - toEmptyH) : 14;
+      if (hos && (ts(d.empty_time) ?? now) - now >= (toEmptyH + resetH) * HOUR) { driveToday = 11; shiftToday = 14; }
+      let skippedLater: any = null; // the best reload we refused because it would idle a driver who still had hours
 
       // Loads this driver already holds that haven't been picked up (their next planned moves): start after the last one.
       // (The driver's CURRENT load is already folded into their empty point/time, so it isn't counted again.)
@@ -140,6 +159,59 @@ Deno.serve(async (req) => {
       for (const o of mine) taken.add(o.load_number);
       const own = mine.filter((l: Load) => l.load_number !== d.load_number).sort((a: Load, b: Load) => lastBy(a) - lastBy(b));
       const lastOwn = own[own.length - 1];
+
+      // The wait before the driver's NEXT already-planned load: if they still have hours today and that pickup is more than
+      // `maxIdle` hours away, look for a fill load that picks up near the empty point, delivers, and still makes the planned
+      // pickup. None found -> the gap says "source a load" for that window.
+      let fillLeg: any = null, waitNote = "";
+      const firstOwn = own[0];
+      if (firstOwn && firstOwn.pickup_lat !== null) {
+        const oBegin = ts(firstOwn.pickup_window_begin) ?? ts(firstOwn.pickup_at);
+        const oEnd = ts(firstOwn.pickup_window_end) ?? ts(firstOwn.pickup_at) ?? oBegin;
+        const dhOwn = hav(lat, lng, Number(firstOwn.pickup_lat), Number(firstOwn.pickup_lng)) * roadFactor;
+        const waitH = oBegin !== null ? (oBegin - t) / HOUR - dhOwn / speed : 0;
+        const limited = driveToday < minDriveForReload || shiftToday < minDriveForReload;
+        if (oBegin !== null && waitH > (limited ? resetH + maxIdle : maxIdle)) {
+          let bestFill: any = null;
+          for (const c of loads) {
+            if (taken.has(c.load_number) || c.is_caplog || c.driver_id === d.driver_id) continue;
+            if (isFlatLoad(c.pickup_city, c.pickup_state) !== driverFlat) continue;
+            if (c.driver_id && c.status === "Dispatched") continue; // don't pull a told driver's load for a fill
+            if (c.delivery_lat === null || c.delivery_lng === null) continue;
+            const dh = hav(lat, lng, Number(c.pickup_lat), Number(c.pickup_lng)) * roadFactor;
+            if (dh > maxDeadhead) continue;
+            const loaded = num(c.loaded_miles) && Number(c.loaded_miles) > 0 ? Number(c.loaded_miles)
+              : hav(Number(c.pickup_lat), Number(c.pickup_lng), Number(c.delivery_lat), Number(c.delivery_lng)) * roadFactor;
+            const cBegin = ts(c.pickup_window_begin) ?? ts(c.pickup_at)!, cEnd = ts(c.pickup_window_end) ?? ts(c.pickup_at)!;
+            const start = Math.max(t + (dh / speed) * HOUR, cBegin);
+            if (start > cEnd || (start - t) / HOUR - dh / speed > maxIdle) continue;
+            const deliverAt = start + (loaded / speed) * HOUR;
+            const deadline = ts(c.delivery_window_end) ?? ts(c.delivery_at);
+            if (deadline !== null && deliverAt > deadline) continue;
+            const dhBack = hav(Number(c.delivery_lat), Number(c.delivery_lng), Number(firstOwn.pickup_lat), Number(firstOwn.pickup_lng)) * roadFactor;
+            if (dhBack > maxDeadhead || deliverAt + (dhBack / speed) * HOUR > (oEnd ?? oBegin)) continue;
+            if (dh + loaded + dhBack > milesLeft) continue;
+            const revenue = num(c.customer_rate_amount) ?? num(c.linehaul_amount) ?? 0;
+            const score = revenue / 100 - ((dh + dhBack) / 10) * dhPenalty;
+            if (!bestFill || score > bestFill.score) bestFill = { c, dh, loaded, dhBack, deliverAt, revenue, score };
+          }
+          if (bestFill) {
+            const c = bestFill.c, total = bestFill.dh + bestFill.loaded;
+            taken.add(c.load_number);
+            hoursLeft -= (total + bestFill.dhBack) / speed; milesLeft -= total + bestFill.dhBack;
+            fillLeg = {
+              load_number: c.load_number, customer_name: c.customer_name, pickup_city: c.pickup_city, pickup_state: c.pickup_state, pickup_at: c.pickup_at,
+              delivery_city: c.delivery_city, delivery_state: c.delivery_state, delivery_at: new Date(bestFill.deliverAt).toISOString(),
+              deadhead_miles: Math.round(bestFill.dh), loaded_miles: Math.round(bestFill.loaded), revenue: Math.round(bestFill.revenue),
+              score: Math.round(bestFill.score), load_status: c.status, replan_from_driver: null, hours_left: Math.round(hoursLeft * 10) / 10, is_connector: false,
+              why: `fills a ${Math.round(waitH)}h wait before planned load ${firstOwn.load_number} (pickup ${etLabel(oBegin)}) · back with ${Math.round(bestFill.dhBack)} mi deadhead · ${Math.round(bestFill.dh)} mi deadhead`,
+            };
+          } else {
+            waitNote = `Idle ~${Math.round(waitH)}h at ${emptyPoint} before planned load ${firstOwn.load_number} (pickup ${etLabel(oBegin)}) with ${Math.round(driveToday * 10) / 10}h drive left that day -- source a load that gets back in time. `;
+          }
+        }
+      }
+
       if (lastOwn && lastOwn.delivery_lat !== null) {
         const used = (num(lastOwn.trip_empty_miles) ?? 0) + (num(lastOwn.loaded_miles) ?? 0);
         lat = Number(lastOwn.delivery_lat); lng = Number(lastOwn.delivery_lng);
@@ -149,7 +221,7 @@ Deno.serve(async (req) => {
       }
       if (hoursLeft <= 0 || milesLeft <= 0) continue;
 
-      const legs: any[] = [];
+      const legs: any[] = fillLeg ? [{ ...fillLeg, seq: 1 }] : [];
       let usedConnector = false;
       let wall = "No more fitting loads";
       while (legs.length < maxLegs) {
@@ -180,6 +252,14 @@ Deno.serve(async (req) => {
           const pEnd = ts(c.pickup_window_end) ?? ts(c.pickup_at)!;
           const start = Math.max(arrive, pBegin);
           if (start > pEnd) continue; // can't make the SET pickup time -- times are never changed
+          // Same-day utilization: how long the truck sits between being empty and the pickup starting.
+          const idleH = Math.max(0, (start - t) / HOUR - dh / speed);
+          const limitedToday = driveToday < minDriveForReload || shiftToday < minDriveForReload;
+          const maxWait = limitedToday ? resetH + maxIdle : maxIdle;
+          if (idleH > maxWait) {
+            if (!skippedLater || start < skippedLater.start) skippedLater = { start, load: c.load_number, city: c.pickup_city, st: c.pickup_state, idleH };
+            continue;
+          }
           const deliverAt = start + (loaded / speed) * HOUR;
           const deadline = ts(c.delivery_window_end) ?? ts(c.delivery_at);
           if (deadline !== null && deliverAt > deadline) continue;
@@ -194,17 +274,25 @@ Deno.serve(async (req) => {
           const revPts = Math.max(0, Math.floor((rpm - revFloor) / 0.5)) * 10;
           if (revPts > 0) { score += revPts; why.push(`$${rpm.toFixed(2)}/mi`); }
           const dhPts = (dh / 10) * dhPenalty; score -= dhPts;
+          if (idleH >= 1) { score += idleH * wIdle; why.push(`waits ${Math.round(idleH)}h`); }
           if (c.delivery_state === "AL") { score += wAl; why.push("delivers in Alabama"); }
           if (/mendez|ajc/i.test(c.customer_name ?? "")) { const h = etHour(deliverAt); if (h < 8 || h >= 14) { score += wMendez; why.push("Mendez/AJC late-fee risk"); } }
           if (louisvilleShort && c.pickup_state === "TN" && c.delivery_state === "FL" && Number(c.delivery_lat) < 28.5) { score += wSouthFl; why.push("TN to South FL while Louisville is short"); }
           if (replanFrom) why.push(`re-plan from ${replanFrom}${c.status === "Dispatched" ? " (already dispatched -- call the driver)" : ""}`);
           why.push(`${Math.round(dh)} mi deadhead`);
-          if (!best || score > best.score) best = { c, dh, loaded, total, deliverAt, revenue, score, why, replanFrom };
+          if (!best || score > best.score) best = { c, dh, loaded, total, deliverAt, revenue, score, why, replanFrom, idleH };
         }
         if (!best) break;
         taken.add(best.c.load_number);
         if (best.c.is_caplog) usedConnector = true;
         hoursLeft -= best.total / speed; milesLeft -= best.total;
+        // Advance the daily clock: a wait of a full reset restores the day; driving uses it up, rolling into the next day
+        // (after a reset) on a long haul.
+        if (best.idleH >= resetH) { driveToday = 11; shiftToday = 14; }
+        let driveH = best.total / speed;
+        while (driveH > driveToday) { driveH -= driveToday; driveToday = 11; shiftToday = 14; }
+        driveToday -= driveH; shiftToday = Math.max(0, shiftToday - driveH - best.idleH - 1); // ~1h on-duty for pickup/drop
+        skippedLater = null;
         t = best.deliverAt;
         lat = best.c.delivery_lat !== null ? Number(best.c.delivery_lat) : Number(best.c.pickup_lat);
         lng = best.c.delivery_lng !== null ? Number(best.c.delivery_lng) : Number(best.c.pickup_lng);
@@ -228,11 +316,15 @@ Deno.serve(async (req) => {
       const last = legs[legs.length - 1];
       const endCity = last ? `${last.delivery_city ?? "?"}, ${last.delivery_state ?? ""}` : emptyPoint;
       const endsAt = last ? `${endCity} · ${etLabel(ts(last.delivery_at)!)}` : null;
-      const gapLane = legs.length === 0
-        ? `No fitting load from ${emptyPoint} after ${etLabel(t)} (${Math.round(hoursLeft)} hrs left)`
-        : wall === "No more fitting loads" && hoursLeft >= 15
-          ? `${endCity} → ? after ${etLabel(t)} (${Math.round(hoursLeft)} hrs left) -- no fitting open load`
-          : null;
+      const fromPoint = legs.length === 0 ? emptyPoint : endCity;
+      const laterNote = skippedLater ? ` Nearest open reload ${skippedLater.load} (${skippedLater.city ?? "?"}, ${skippedLater.st ?? ""}) isn't until ${etLabel(skippedLater.start)} -- ${Math.round(skippedLater.idleH)}h idle.` : "";
+      const todayNote = driveToday >= minDriveForReload && shiftToday >= minDriveForReload
+        ? ` ${Math.round(driveToday * 10) / 10}h drive / ${Math.round(shiftToday * 10) / 10}h shift left that day -- source a load.` : "";
+      const tailGap = (legs.length === 0 || (wall === "No more fitting loads" && (hoursLeft >= 15 || skippedLater)))
+        ? `${fromPoint} → ? after ${etLabel(t)} (${Math.round(hoursLeft)} hrs left on cycle).${todayNote}${laterNote}`
+        : "";
+      const gapLane = (waitNote + tailGap).trim() || null;
+      if (skippedLater && wall === "No more fitting loads") wall = "Would idle -- source a load";
       proposals.push({
         p: {
           driver_id: d.driver_id, driver_name: d.driver_name, tier: d.tier, empty_point: d.empty_point, empty_time: d.empty_time,
@@ -249,7 +341,7 @@ Deno.serve(async (req) => {
     const gapLanes = proposals.filter((x) => x.p.gap_lane).length;
     const { data: run, error: runErr } = await admin.from("chain_runs").insert({
       run_by: runBy, drivers_chained: proposals.filter((x) => x.legs.length > 0).length, loads_used: loadsUsed, gap_lanes: gapLanes,
-      params: { speed, roadFactor, maxDeadhead, maxLegs, savings, includeCapLog, candidateLoads: loads.length, drivers: eligibleDrivers.length },
+      params: { speed, roadFactor, maxDeadhead, maxLegs, savings, includeCapLog, candidateLoads: loads.length, drivers: eligibleDrivers.length, maxIdle, minDriveForReload, resetH, wIdle },
     }).select("id").single();
     if (runErr) throw runErr;
     await admin.from("chain_proposals").update({ status: "superseded" }).eq("status", "proposed");

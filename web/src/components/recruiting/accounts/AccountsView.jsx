@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { Loader2 } from "lucide-react";
-import { Badge, Select, Alert, Page, PageHeader } from "../../../ds";
+import { Loader2, Download } from "lucide-react";
+import { Badge, Button, Select, Alert, Page, PageHeader } from "../../../ds";
 import { useAccounts } from "../../../hooks/useAccounts";
+import { downloadCsv } from "../../../lib/exportCsv";
 
 const TYPE_LABELS = { owner_operator: "Owner-operator", small_fleet: "Small fleet", brokerage_carrier: "Brokerage carrier", individual: "Individual" };
 const TYPE_OPTIONS = [
@@ -18,6 +19,21 @@ export default function AccountsView({ onOpenAccount }) {
 
   const filtered = useMemo(() => accounts.filter((a) => !typeFilter || a.account_type === typeFilter), [accounts, typeFilter]);
 
+  const exportAccounts = () => {
+    downloadCsv(`recruiting-accounts-${new Date().toISOString().slice(0, 10)}.csv`, filtered, [
+      { label: "Name", value: (a) => a.legal_name || a.dba_name || "" },
+      { label: "DBA", value: (a) => (a.legal_name && a.dba_name ? a.dba_name : "") },
+      { label: "Type", value: (a) => TYPE_LABELS[a.account_type] || a.account_type || "" },
+      { label: "DOT", value: (a) => a.dot_number || "" },
+      { label: "MC", value: (a) => a.mc_number || "" },
+      { label: "City", value: (a) => a.city || "" },
+      { label: "State", value: (a) => a.state || "" },
+      { label: "Contacts", value: (a) => a.contactCount ?? 0 },
+      { label: "Cases", value: (a) => a.caseCount ?? 0 },
+      { label: "Owner", value: (a) => a.ownerName || "" },
+    ]);
+  };
+
   return (
     <Page maxWidth={1100}>
       <PageHeader
@@ -29,6 +45,7 @@ export default function AccountsView({ onOpenAccount }) {
             <Select options={TYPE_OPTIONS} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} />
           </div>
         )}
+<Button size="sm" variant="outline" iconLeft={<Download size={14} />} disabled={loading || filtered.length === 0} onClick={exportAccounts}>Export CSV</Button>
         </>}
       />
 

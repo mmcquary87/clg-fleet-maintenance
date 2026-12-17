@@ -119,3 +119,11 @@ maintenance records with no repair shop in Alvys); it opens the same detail view
 its own). Work orders has a Vendor filter (including "No vendor on file") applied in the query. The Alvys maintenance import now
 matches vendor names ignoring case and extra spaces, and fills in a vendor on an imported work order that has none if Alvys later
 names a repair shop (never replaces a set vendor).
+
+## Unit maintenance notes (Fleet → Units)
+
+`unit_notes`: one list per unit from two sources. Alvys truck/trailer **Notes** are copied hourly by `alvys-sync-unit-notes`
+(cron `alvys-sync-unit-notes`, :33; read-only copy, edits/deletions in Alvys follow). Notes typed in CLG OS (`source 'os'`) stay
+in OS; the author or an admin can mark them done. Some Alvys screens show notes the API doesn't return (3313's "needs kill
+switch" is not in its API Notes list), so those are added in OS. Units also has a Next PM filter (overdue / within 1,000-10,000
+mi / within 14-30 days / no PM data), a "next PM soonest" sort, and Export CSV of the rows on screen.

@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { StatusPill, Table, FilterChip, EmptyState } from "../../ds";
+import { Download } from "lucide-react";
+import { Button, StatusPill, Table, FilterChip, EmptyState } from "../../ds";
 import { useDispatchDrivers, useDispatchRules } from "../../hooks/useDispatch";
 import { Loading, PageShell, LoadError, fmtET } from "./dispatchShared";
+import { downloadCsv } from "../../lib/exportCsv";
 
 const TIER_TONE = { Flex: "green", Normal: "neutral", Tight: "yellow", Unknown: "pending" };
 const TIERS = ["Flex", "Normal", "Tight", "Unknown"];
@@ -41,6 +43,27 @@ export default function DispatchDriversView() {
   const isFlat = (r) => !!r.fleet_name && flatNames.includes(String(r.fleet_name).trim().toLowerCase());
 
   const visible = rows.filter((r) => tier === "all" || r.tier === tier);
+
+  const num1 = (n) => (n === null || n === undefined ? "" : Math.round(Number(n) * 10) / 10);
+  const exportDrivers = () => {
+    downloadCsv(`dispatch-drivers-${new Date().toISOString().slice(0, 10)}.csv`, visible, [
+      { label: "Rank", value: (r) => r.rank_order ?? "" },
+      { label: "Driver", value: (r) => r.driver_name || "" },
+      { label: "Truck", value: (r) => r.unit_number || "" },
+      { label: "Duty status", value: (r) => r.duty_status || "" },
+      { label: "Fleet", value: (r) => r.fleet_name || "" },
+      { label: "Tier", value: (r) => r.tier || "" },
+      { label: "Empty point", value: (r) => r.empty_point || "" },
+      { label: "Load", value: (r) => r.load_number || "" },
+      { label: "Trip status", value: (r) => r.trip_status || "" },
+      { label: "Empty time (ET)", value: (r) => (r.empty_time ? fmtET(r.empty_time) : "") },
+      { label: "Hrs avail", value: (r) => num1(r.hours_available) },
+      { label: "Hrs at empty", value: (r) => num1(r.hours_at_empty) },
+      { label: "Usable mi", value: (r) => (r.usable_miles == null ? "" : Math.round(Number(r.usable_miles))) },
+      { label: "Radius", value: (r) => (r.radius_miles == null ? "" : Math.round(Number(r.radius_miles))) },
+      { label: "Flags", value: (r) => [...(r.flags ?? []), ...(isFlat(r) ? ["Flatbed only"] : []), ...(r.on_home_time ? ["Home time"] : [])].join("; ") },
+    ]);
+  };
 
   const tableRows = visible.map((r) => ({
     rankCell: r.rank_order,
@@ -109,6 +132,9 @@ export default function DispatchDriversView() {
         {TIERS.map((t) => (
           <FilterChip key={t} active={tier === t} onClick={() => setTier(t)}>{t} ({rows.filter((r) => r.tier === t).length})</FilterChip>
         ))}
+        <div style={{ marginLeft: "auto" }}>
+          <Button size="sm" variant="outline" iconLeft={<Download size={14} />} disabled={visible.length === 0} onClick={exportDrivers}>Export CSV</Button>
+        </div>
       </div>
 
       {rows.length === 0 && !error ? (

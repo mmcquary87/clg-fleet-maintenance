@@ -1,6 +1,7 @@
-import { RefreshCw } from "lucide-react";
+import { Download, RefreshCw } from "lucide-react";
 import { Alert, Button, Card, EmptyState, Page, PageHeader, StatusPill, Table } from "../../ds";
 import { useTrailerAudit } from "../../hooks/useTrailerAudit";
+import { downloadCsv } from "../../lib/exportCsv";
 
 // Dispatch > Trailer audit: Alvys and Samsara side by side. Read-only; flags also become Next moves for dispatch to check.
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—");
@@ -25,6 +26,24 @@ export default function TrailerAuditView() {
   const same = audit?.same_trailer_after_drop ?? [];
   const gap = audit?.alvys_vs_samsara ?? [];
   const denied = audit?.error === "no_access";
+  // Every flag on the page in one file, one row per flag, tagged with the check that raised it.
+  const flagRows = denied ? [] : [
+    ...same.map((r) => ({ check: "Same trailer after a drop", load: `${r.first_load} → ${r.next_load}`, truck: r.truck, trailer: r.trailer, detail: `Dropped at ${r.drop_place || "—"} (${r.loading}) ${fmt(r.drop_at)} ET`, status: r.next_status })),
+    ...gap.map((r) => ({ check: "Alvys vs Samsara", load: r.load, truck: r.truck, trailer: r.alvys_trailer, detail: `${r.gap_miles} mi from the truck; Samsara shows with the truck: ${r.samsara_trailer ? `Trailer ${r.samsara_trailer}` : "no trailer within range"}` })),
+    ...noDH.map((r) => ({ check: "Trailer changed with no drop or hook", load: `${r.prev_load} → ${r.load}`, truck: r.truck, trailer: `${r.prev_trailer ?? "?"} → ${r.trailer ?? "none"}`, detail: `Previous ended ${r.prev_end} / this started ${r.start}`, status: r.status })),
+    ...hookSame.map((r) => ({ check: "Hook stop, trailer didn't change", load: `${r.prev_load} → ${r.load}`, truck: r.truck, trailer: r.trailer, detail: `Previous ended ${r.prev_end} / this started ${r.start}` })),
+    ...moved.map((r) => ({ check: "Dropped trailer isn't where Alvys says", load: r.load, trailer: r.trailer, detail: `Dropped at ${r.drop_place || "—"} (${r.loading}); Samsara shows it ${r.gap_miles} mi away` })),
+  ];
+  const exportFlags = () => {
+    downloadCsv(`trailer-audit-${new Date().toISOString().slice(0, 10)}.csv`, flagRows, [
+      { label: "Check", value: (r) => r.check },
+      { label: "Load", value: (r) => r.load ?? "" },
+      { label: "Truck", value: (r) => r.truck ?? "" },
+      { label: "Trailer", value: (r) => r.trailer ?? "" },
+      { label: "Detail", value: (r) => r.detail ?? "" },
+      { label: "Trip status", value: (r) => r.status ?? "" },
+    ]);
+  };
   return (
     <Page maxWidth={1100}>
       <PageHeader
@@ -34,6 +53,7 @@ export default function TrailerAuditView() {
         actions={
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <span style={small}>Agent clg-trailer-audit: {agent?.last_status === "ok" ? "ran" : agent?.last_status ?? "not run"} {agent?.last_run_at ? fmt(agent.last_run_at) + " ET" : ""} · every 20 min</span>
+            <Button size="sm" variant="outline" iconLeft={<Download size={14} />} disabled={flagRows.length === 0} onClick={exportFlags}>Export CSV</Button>
             <Button size="sm" variant="secondary" onClick={reload}><RefreshCw size={14} /> Refresh</Button>
           </div>
         }
