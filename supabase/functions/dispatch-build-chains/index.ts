@@ -160,9 +160,18 @@ Deno.serve(async (req) => {
     const acceptedIds = (acceptedProps ?? []).map((p: any) => p.id);
     const proposals: any[] = [];
     const earlyAsks = new Map<string, any>(); // load_number -> { load, driver, readyAt, plannedAt }
-    const askEarly = (load: any, driverName: string, readyAt: number, plannedAt: number) => {
+    // A shipper won't load in the middle of the night: a ready time between 8 PM and 6 AM ET is moved to 6 AM.
+    const shipperReady = (ms: number) => {
+      const h = etHour(ms);
+      if (h >= 6 && h < 20) return ms;
+      const toSix = ((6 - h + 24) % 24) * HOUR - (ms % HOUR); // to the next 6:00 ET (whole-hour zones)
+      return ms + toSix;
+    };
+    const askEarly = (load: any, driverName: string, readyAt0: number, plannedAt: number) => {
+      const readyAt = shipperReady(readyAt0);
       if (!load || load.is_caplog || /crossville/i.test(String(load.pickup_city ?? "")) || plannedAt - readyAt < 2 * HOUR) return;
-      if (!earlyAsks.has(load.load_number)) earlyAsks.set(load.load_number, { load, driverName, readyAt, plannedAt });
+      const had = earlyAsks.get(load.load_number);
+      if (!had || readyAt < had.readyAt) earlyAsks.set(load.load_number, { load, driverName, readyAt, plannedAt }); // earliest driver wins
     };
     const taken0 = new Set<string>();
     if (acceptedIds.length) {
