@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Loader2, Search, Download, FileUp, ChevronDown, ChevronRight } from "lucide-react";
 import { Card, Badge, Eyebrow, Alert, Input, Button, Select } from "../../ds";
 import { useAllWorkOrders } from "../../hooks/useAllWorkOrders";
+import { useVendors } from "../../hooks/useVendors";
 import { useWorkOrderStats } from "../../hooks/useWorkOrderStats";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { downloadCsv } from "../../lib/exportCsv";
@@ -206,14 +207,20 @@ function GroupedWorkOrderCard({ orders, expanded, onToggle, onOpen }) {
   );
 }
 
-export default function WorkOrdersView({ initialCategory, isAdmin }) {
+export default function WorkOrdersView({ initialCategory, initialVendorId, isAdmin }) {
   const [range, setRange] = useState(null);
   const [tab, setTab] = useState("All");
   const [category, setCategory] = useState(initialCategory || "All");
   const [unit, setUnit] = useState("All");
   const [query, setQuery] = useState("");
-  const { orders, loading, loadingMore, hasMore, loadMore, error, reload } = useAllWorkOrders(range, { voidedOnly: tab === "Voided", search: query });
-  const { stats } = useWorkOrderStats(range);
+  const [vendorId, setVendorId] = useState(initialVendorId || "");
+  const { vendors } = useVendors();
+  const vendorOptions = useMemo(() => [
+    { value: "", label: "All vendors" }, { value: "none", label: "No vendor on file" },
+    ...[...vendors].sort((a, b) => a.name.localeCompare(b.name)).map((v) => ({ value: v.id, label: v.name })),
+  ], [vendors]);
+  const { orders, loading, loadingMore, hasMore, loadMore, error, reload } = useAllWorkOrders(range, { voidedOnly: tab === "Voided", search: query, vendorId: vendorId || null });
+  const { stats } = useWorkOrderStats(range, vendorId || null);
   const [openId, setOpenId] = useState(null);
   const [intacctExportOpen, setIntacctExportOpen] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState(() => new Set());
@@ -427,6 +434,9 @@ export default function WorkOrdersView({ initialCategory, isAdmin }) {
           </div>
           <div style={{ width: isMobile ? 130 : 130 }}>
             <Select value={unit} onChange={(e) => setUnit(e.target.value)} options={unitOptions} />
+          </div>
+          <div style={{ width: isMobile ? "100%" : 200 }}>
+            <Select value={vendorId} onChange={(e) => setVendorId(e.target.value)} options={vendorOptions} aria-label="Vendor" />
           </div>
           {/* CSV/Intacct exports are office/accounting workflows -- dropped on
               mobile rather than squeezed in, same reasoning as hiding

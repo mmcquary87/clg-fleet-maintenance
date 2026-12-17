@@ -3,8 +3,12 @@ import { Plus, Loader2, Pencil, Search } from "lucide-react";
 import { Button, Badge, Alert, Input, Page, PageHeader } from "../../ds";
 import { useVendors } from "../../hooks/useVendors";
 import { useVendorActivity } from "../../hooks/useVendorActivity";
+import { useVendorSpend } from "../../hooks/useVendorSpend";
 import { useIsMobile } from "../../hooks/useIsMobile";
+import DateRangeFilter from "../DateRangeFilter";
 import VendorForm from "./VendorForm";
+import VendorDetail from "./VendorDetail";
+import DuplicateVendorsPanel from "./DuplicateVendorsPanel";
 
 function fmtMoney(n) {
   return "$" + Math.round(n).toLocaleString();
@@ -26,9 +30,9 @@ function owesEstimate(holding) {
   return holding.some((h) => !h.hasCost);
 }
 
-function VendorCard({ vendor, activity, onEdit, isMobile }) {
-  const jobsYtd = activity?.jobsYtd ?? 0;
-  const spendYtd = activity?.spendYtd ?? 0;
+function VendorCard({ vendor, activity, spendRow, onEdit, onOpen, isMobile }) {
+  const jobsYtd = spendRow?.jobs ?? 0;
+  const spendYtd = spendRow?.spend ?? 0;
   const avgTicket = jobsYtd > 0 ? spendYtd / jobsYtd : 0;
   const holding = activity?.holding ?? [];
   const owed = owesEstimate(holding);
@@ -36,12 +40,15 @@ function VendorCard({ vendor, activity, onEdit, isMobile }) {
   const contactLine = [vendor.contact_name, vendor.phone || vendor.contact, vendor.contact_email].filter(Boolean).join(" · ");
 
   return (
-    <div style={{
-      background: "#fff", borderRadius: "var(--clg-radius-md)", boxShadow: "var(--clg-shadow-resting)", padding: 22, position: "relative",
-      borderTop: owed ? "3px solid var(--clg-scarlet)" : undefined,
-    }}>
+    <div
+      role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); } }}
+      aria-label={`Open ${vendor.name}: spend and invoices`}
+      style={{
+        background: "#fff", borderRadius: "var(--clg-radius-md)", boxShadow: "var(--clg-shadow-resting)", padding: 22, position: "relative", cursor: "pointer",
+        borderTop: owed ? "3px solid var(--clg-scarlet)" : undefined,
+      }}>
       <button
-        onClick={onEdit} title="Edit vendor"
+        onClick={(e) => { e.stopPropagation(); onEdit(); }} title="Edit vendor" aria-label={`Edit ${vendor.name}`}
         style={{ position: "absolute", top: 18, right: 18, background: "none", border: "none", cursor: "pointer", color: "var(--clg-text-muted)" }}
       >
         <Pencil size={14} />
@@ -59,17 +66,17 @@ function VendorCard({ vendor, activity, onEdit, isMobile }) {
         {holding.length > 0
           ? `Holding Unit${holding.length > 1 ? "s" : ""} ${holding.map((h) => h.unit).join(", ")} since ${fmtDate(holding[0].since)}.`
           : jobsYtd > 0
-            ? `${jobsYtd} job${jobsYtd === 1 ? "" : "s"} this year, no open work right now.`
-            : "No jobs logged yet."}
+            ? `${jobsYtd} invoice${jobsYtd === 1 ? "" : "s"} in this date range, no open work right now.`
+            : "No invoices in this date range."}
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "1fr 1fr 1fr 1fr", gap: 14, marginTop: 16, paddingTop: 14, borderTop: "1px solid var(--clg-border-subtle)" }}>
         <div>
-          <div style={{ fontSize: 10.5, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-muted)" }}>Jobs YTD</div>
+          <div style={{ fontSize: 10.5, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-muted)" }}>Invoices</div>
           <div style={{ fontSize: 13, color: "var(--clg-navy)", fontWeight: 600, marginTop: 3 }}>{jobsYtd}</div>
         </div>
         <div>
-          <div style={{ fontSize: 10.5, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-muted)" }}>Spend YTD</div>
+          <div style={{ fontSize: 10.5, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-muted)" }}>Spend</div>
           <div style={{ fontSize: 13, color: "var(--clg-navy)", fontWeight: 600, marginTop: 3 }}>{fmtMoney(spendYtd)}</div>
         </div>
         <div>
@@ -77,7 +84,7 @@ function VendorCard({ vendor, activity, onEdit, isMobile }) {
           <div style={{ fontSize: 13, color: "var(--clg-navy)", fontWeight: 600, marginTop: 3 }}>{jobsYtd > 0 ? fmtMoney(avgTicket) : "—"}</div>
         </div>
         <div>
-          <div style={{ fontSize: 10.5, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-muted)" }}>Avg turnaround</div>
+          <div style={{ fontSize: 10.5, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-muted)" }}>Avg turnaround (YTD)</div>
           <div style={{ fontSize: 13, color: "var(--clg-navy)", fontWeight: 600, marginTop: 3 }}>{fmtDays(activity?.avgTurnaroundDays)}</div>
         </div>
       </div>
@@ -91,19 +98,24 @@ function VendorCard({ vendor, activity, onEdit, isMobile }) {
   );
 }
 
-export default function VendorsView() {
+export default function VendorsView({ isAdmin, onGoToWorkOrders }) {
   const { vendors, loading, error, reload } = useVendors();
   const { byVendorId, loading: activityLoading } = useVendorActivity();
+  const [range, setRange] = useState(undefined); // undefined until the date filter reports its starting preset (YTD)
+  const { byVendorId: spendBy, loading: spendLoading, error: spendError, reload: reloadSpend } = useVendorSpend(range);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [query, setQuery] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const [openVendor, setOpenVendor] = useState(null);
   const isMobile = useIsMobile();
 
   const holdingCount = vendors.filter((v) => (byVendorId[v.id]?.holding.length ?? 0) > 0).length;
   const owingCount = vendors.filter((v) => owesEstimate(byVendorId[v.id]?.holding ?? [])).length;
+  const totalSpend = Object.values(spendBy).reduce((s, r) => s + r.spend, 0);
+  const none = spendBy.none;
 
-  // Scoreboard order, not alphabetical: a vendor sitting on your truck with
-  // no estimate is the thing worth seeing first.
+  // Scoreboard order: a vendor sitting on your truck with no estimate first, then anyone holding a unit, then by spend in the range.
   const sortedVendors = useMemo(() => {
     return [...vendors].sort((a, b) => {
       const aOwes = owesEstimate(byVendorId[a.id]?.holding ?? []) ? 0 : 1;
@@ -112,41 +124,43 @@ export default function VendorsView() {
       const aHolding = (byVendorId[a.id]?.holding.length ?? 0) > 0 ? 0 : 1;
       const bHolding = (byVendorId[b.id]?.holding.length ?? 0) > 0 ? 0 : 1;
       if (aHolding !== bHolding) return aHolding - bHolding;
-      return (byVendorId[b.id]?.spendYtd ?? 0) - (byVendorId[a.id]?.spendYtd ?? 0);
+      return (spendBy[b.id]?.spend ?? 0) - (spendBy[a.id]?.spend ?? 0);
     });
-  }, [vendors, byVendorId]);
+  }, [vendors, byVendorId, spendBy]);
 
-  // Mobile-only: the desktop scoreboard has never had a search box (the
-  // whole list is meant to be scanned at once), but on a phone scrolling
-  // past every vendor to find one by name isn't realistic once there are
-  // more than a handful.
-  const mobileVisible = useMemo(() => {
-    if (!isMobile || !query.trim()) return sortedVendors;
+  // Search covers every vendor. Without a search, vendors with no invoices in the range and nothing open are folded away.
+  const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return sortedVendors.filter((v) =>
-      [v.name, v.specialty_category, v.contact_name].filter(Boolean).some((s) => s.toLowerCase().includes(q))
-    );
-  }, [sortedVendors, isMobile, query]);
+    if (q) return sortedVendors.filter((v) => [v.name, v.specialty_category, v.contact_name].filter(Boolean).some((x) => x.toLowerCase().includes(q)));
+    if (showAll) return sortedVendors;
+    return sortedVendors.filter((v) => (spendBy[v.id]?.jobs ?? 0) > 0 || (byVendorId[v.id]?.holding.length ?? 0) > 0);
+  }, [sortedVendors, query, showAll, spendBy, byVendorId]);
+  const hiddenCount = query.trim() || showAll ? 0 : sortedVendors.length - visible.length;
+
+  if (openVendor) {
+    return <VendorDetail vendor={openVendor} onBack={() => setOpenVendor(null)} onGoToWorkOrders={onGoToWorkOrders} />;
+  }
 
   return (
     <Page maxWidth={1100}>
       <PageHeader
         eyebrow="Vendors"
-        title={<>{vendors.length} vendor{vendors.length === 1 ? "" : "s"} in use</>}
-        lede={<>{holdingCount > 0
+        title={<>{vendors.length} vendor{vendors.length === 1 ? "" : "s"}</>}
+        lede={<>{range !== undefined && !spendLoading ? `$${Math.round(totalSpend).toLocaleString()} spent in this date range. ` : ""}{holdingCount > 0
               ? `${holdingCount} currently holding a unit of yours${owingCount > 0 ? `, ${owingCount} without an estimate on file` : ""}.`
-              : "None currently holding a unit."}</>}
+              : "None currently holding a unit."} Click a vendor to see its invoices.</>}
         actions={<>
 <Button size="sm" iconLeft={<Plus size={16} />} onClick={() => { setShowForm(true); setEditing(null); }}>New vendor</Button>
         </>}
       />
 
-      {isMobile && (
-        <div style={{ position: "relative", marginBottom: 16 }}>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginBottom: 16 }}>
+        <div style={{ position: "relative", flex: isMobile ? "1 1 100%" : "0 1 320px" }}>
           <Search size={14} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--clg-cool)" }} />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search vendor, specialty, contact…" style={{ paddingLeft: 30, fontSize: 16 }} />
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search vendor, specialty, contact…" aria-label="Search vendors" style={{ paddingLeft: 30, fontSize: isMobile ? 16 : undefined }} />
         </div>
-      )}
+        <DateRangeFilter onChange={setRange} defaultPresetId="ytd" />
+      </div>
 
       {showForm && !editing && (
         <VendorForm
@@ -163,11 +177,22 @@ export default function VendorsView() {
         />
       )}
 
-      {error && (
-        <Alert tone="critical" title="Couldn't load vendors" style={{ marginBottom: 16 }}>{error}</Alert>
+      {(error || spendError) && (
+        <Alert tone="critical" title="Couldn't load vendors" style={{ marginBottom: 16 }}>{error || spendError}</Alert>
       )}
 
-      {loading || activityLoading ? (
+      {none && none.jobs > 0 && !query.trim() && (
+        <div role="button" tabIndex={0} onClick={() => setOpenVendor({ id: "none", name: "No vendor on file" })}
+          onKeyDown={(e) => { if (e.key === "Enter") setOpenVendor({ id: "none", name: "No vendor on file" }); }}
+          style={{ background: "#fff", borderRadius: "var(--clg-radius-md)", boxShadow: "var(--clg-shadow-resting)", padding: "12px 16px", marginBottom: 16, cursor: "pointer", borderLeft: "3px solid var(--clg-scarlet)", fontSize: 13 }}>
+          <strong style={{ color: "var(--clg-navy)" }}>{none.jobs.toLocaleString()} invoices (${Math.round(none.spend).toLocaleString()}, {totalSpend ? Math.round((100 * none.spend) / totalSpend) : 0}% of spend) have no vendor on file</strong>
+          <span style={{ color: "var(--clg-text-muted)" }}> in this date range, so they aren't counted under any vendor below. Mostly Alvys maintenance records entered without a repair shop. Click to review them.</span>
+        </div>
+      )}
+
+      {isAdmin && <DuplicateVendorsPanel onMerged={() => { reload(); reloadSpend(); }} />}
+
+      {loading || activityLoading || spendLoading || range === undefined ? (
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "40px 0", justifyContent: "center", color: "var(--clg-cool)" }}>
           <Loader2 size={16} className="spin" /> Loading vendors…
         </div>
@@ -175,29 +200,29 @@ export default function VendorsView() {
         <div style={{ padding: "40px 20px", textAlign: "center", color: "var(--clg-text-muted)", fontSize: 13, background: "#fff", borderRadius: "var(--clg-radius-md)", boxShadow: "var(--clg-shadow-resting)" }}>
           No vendors yet. Add the shops you use so work orders can be attributed to them.
         </div>
-      ) : mobileVisible.length === 0 ? (
+      ) : visible.length === 0 ? (
         <div style={{ padding: "40px 20px", textAlign: "center", color: "var(--clg-text-muted)", fontSize: 13, background: "#fff", borderRadius: "var(--clg-radius-md)", boxShadow: "var(--clg-shadow-resting)" }}>
-          No vendors match.
+          {query.trim() ? "No vendors match." : "No vendor invoices in this date range."}
         </div>
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16 }}>
-          {mobileVisible.map((v) => (
+          {visible.map((v) => (
             <VendorCard
-              key={v.id} vendor={v} activity={byVendorId[v.id]} isMobile={isMobile}
+              key={v.id} vendor={v} activity={byVendorId[v.id]} spendRow={spendBy[v.id]} isMobile={isMobile}
+              onOpen={() => setOpenVendor(v)}
               onEdit={() => { setEditing(v); setShowForm(false); }}
             />
           ))}
         </div>
       )}
 
-      <div style={{ marginTop: 20, background: "#fff", borderRadius: "var(--clg-radius-md)", boxShadow: "var(--clg-shadow-resting)", padding: "18px 22px", maxWidth: 680 }}>
-        <div style={{ fontFamily: "var(--clg-font-heading)", fontWeight: 700, fontSize: 11.5, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-navy)" }}>
-          What this page is for
+      {hiddenCount > 0 && !loading && (
+        <div style={{ marginTop: 12 }}>
+          <button type="button" onClick={() => setShowAll(true)} style={{ all: "unset", cursor: "pointer", fontSize: 12.5, fontWeight: 600, color: "var(--clg-royal)" }}>
+            Show {hiddenCount} more vendor{hiddenCount === 1 ? "" : "s"} with no invoices in this date range
+          </button>
         </div>
-        <div style={{ fontSize: 13, color: "var(--clg-text-body)", marginTop: 10, lineHeight: 1.6 }}>
-          Not a directory — a scoreboard. Spend and job counts are year-to-date; "holding" means a vendor currently has an open work order for one of your units. Everything below that line is contact detail.
-        </div>
-      </div>
+      )}
     </Page>
   );
 }

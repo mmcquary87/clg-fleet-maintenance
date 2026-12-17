@@ -107,3 +107,15 @@ logged in `pm_alerts`, opens/escalates one internal Next move per truck PM cycle
 Samsara app. Recording the PM closes the item. **Drivers are not messaged**: `pm_alerts.driver_send_enabled` = 0 and no sender
 exists yet. Alvys' public API has no messaging endpoint (its driver chat is Twilio SMS inside Alvys); Samsara's
 `POST /v1/fleet/messages` can message the driver app but needs an API token with message-write permission.
+
+## Vendor spend and invoices (Fleet → Vendors, Work → Work orders)
+
+Vendors page: search (all screen sizes), date range (default YTD), and per-vendor spend from `vendor_spend_summary(start, end)`
+(closed, non-voided work orders by date_closed; computed in the database). Click a vendor for its detail page: spend, invoice count,
+average invoice, units serviced, open work, spend by month and category, and a searchable invoice list (CSV; click opens the work
+order). A banner shows spend with **no vendor on file** (Dec 2026: 1,434 invoices / $849K YTD, about 66% of spend, mostly Alvys
+maintenance records with no repair shop in Alvys); it opens the same detail view for those. Admins get a duplicate-vendor panel
+(`vendor_duplicate_groups()` suggests, `vendor_merge(keep, merge[])` moves work orders and deletes the duplicates; nothing merges on
+its own). Work orders has a Vendor filter (including "No vendor on file") applied in the query. The Alvys maintenance import now
+matches vendor names ignoring case and extra spaces, and fills in a vendor on an imported work order that has none if Alvys later
+names a repair shop (never replaces a set vendor).
