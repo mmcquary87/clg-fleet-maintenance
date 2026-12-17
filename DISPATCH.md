@@ -60,3 +60,8 @@ day. Using each truck's Samsara clock (`unit_hos_status` drive/shift remaining, 
   the empty point and still gets the driver back to that planned pickup in time; none found -> "Idle ~Xh ... source a load".
 - Every hour of waiting costs `chain_weight_idle_per_hour` (-2) in the score.
 The 6 h / 3 h / -2 values are starting values, not confirmed -- editable in Dispatch -> Rules.
+- Market-aware cutoff: if the empty point is a strong shipping market -- within `planning.strong_market_radius_miles` (75) of
+  a watched market short on trucks that day, or with at least `planning.strong_market_min_loads` (3) open unassigned loads
+  picking up within that radius in the next 24 h -- the "done for the day" cutoff drops from 3 h to
+  `planning.min_drive_hours_strong_market` (1 h), so freight is still sourced. The gap note names why the market counts as
+  strong. Starting values, not confirmed.

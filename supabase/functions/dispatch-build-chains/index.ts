@@ -23,6 +23,10 @@
 // reload that was skipped. Only a driver with little time left that day (under `planning.min_drive_hours_for_reload` of
 // drive, or of shift) may wait for a next-day pickup, and only up to their 10-hour reset plus `planning.max_idle_hours`.
 // Every hour of waiting also costs `chain_weight_idle_per_hour` in the score, so a load that keeps the truck rolling wins.
+// Market-aware (2026-12-17): when the empty point is in a STRONG shipping market -- within `planning.strong_market_radius_miles`
+// of a watched market that is short on trucks that day (Dispatch -> Pressure), or with at least `planning.strong_market_min_loads`
+// open loads picking up within that radius in the next 24 h -- the "done for the day" cutoff drops to
+// `planning.min_drive_hours_strong_market` (1 h): keep looking for freight while there is any real time left.
 // Drivers are chained in rank order (Flex first); the first driver to take a load keeps it (the skill's
 // "next-best option" conflict rule is not implemented yet).
 //
@@ -98,6 +102,8 @@ Deno.serve(async (req) => {
     const isFlatLoad = (city?: string | null, st?: string | null) => !!city && flatPickups.has(`${city}, ${st ?? ""}`.trim().toLowerCase());
     const maxIdle = rule("planning.max_idle_hours", 6), minDriveForReload = rule("planning.min_drive_hours_for_reload", 3);
     const resetH = rule("planning.reset_hours", 10), wIdle = rule("chain_weight_idle_per_hour", -2);
+    const minDriveStrong = rule("planning.min_drive_hours_strong_market", 1), strongRadius = rule("planning.strong_market_radius_miles", 75);
+    const strongMinLoads = rule("planning.strong_market_min_loads", 3);
     const now = Date.now();
 
     const { data: drivers, error: dErr } = await admin.from("dispatch_driver_capacity_v").select("*").order("rank_order");
@@ -108,7 +114,7 @@ Deno.serve(async (req) => {
     const { data: hosRows } = await admin.from("unit_hos_status").select("unit_id, drive_remaining_minutes, shift_remaining_minutes");
     const hosByUnit = new Map((hosRows ?? []).map((h: any) => [h.unit_id, h]));
     const { data: pressure } = await admin.from("dispatch_market_pressure_v").select("market, day, gap, is_watch");
-    const { data: markets } = await admin.from("dispatch_markets").select("name, city, state");
+    const { data: markets } = await admin.from("dispatch_markets").select("name, city, state, lat, lng");
 
     const marketOf = (city?: string | null, st?: string | null) =>
       markets?.find((m) => m.city.toLowerCase() === (city ?? "").toLowerCase() && m.state.toUpperCase() === (st ?? "").toUpperCase())?.name ?? null;
@@ -122,6 +128,26 @@ Deno.serve(async (req) => {
     });
     const taken = new Set<string>();
     const lastBy = (a: Load) => ts(a.delivery_window_end) ?? ts(a.delivery_at) ?? 0;
+
+    // Is a point a strong shipping market at time `at`? Near a watched market short on trucks that day, or enough open
+    // (unassigned) freight picking up nearby in the next 24 h. Returns the reason, or null.
+    const strongMarket = (plat: number, plng: number, at: number): string | null => {
+      const day = etDay(Math.max(at, now));
+      for (const m of markets ?? []) {
+        if (m.lat === null || m.lng === null) continue;
+        if (hav(plat, plng, Number(m.lat), Number(m.lng)) * roadFactor <= strongRadius && gapKey.has(`${m.name}|${day}`)) return `${m.name} is short on trucks`;
+      }
+      let n = 0;
+      for (const c of loads) {
+        if (taken.has(c.load_number) || c.driver_id || c.is_caplog) continue;
+        const p = ts(c.pickup_window_end) ?? ts(c.pickup_at);
+        if (p === null || p < at || p > at + 24 * HOUR) continue;
+        if (hav(plat, plng, Number(c.pickup_lat), Number(c.pickup_lng)) * roadFactor <= strongRadius) n++;
+      }
+      return n >= strongMinLoads ? `${n} open loads within ${strongRadius} mi` : null;
+    };
+    // "Done for the day" cutoff for a driver empty at (lat, lng, t): lower in a strong market.
+    const dayCutoff = (plat: number, plng: number, at: number) => (strongMarket(plat, plng, at) ? minDriveStrong : minDriveForReload);
 
     // A chain a planner already accepted (still waiting to be acted on in Alvys) is spoken for: its loads
     // and its driver stay out of the next run so the same load is never offered twice.
@@ -170,7 +196,8 @@ Deno.serve(async (req) => {
         const oEnd = ts(firstOwn.pickup_window_end) ?? ts(firstOwn.pickup_at) ?? oBegin;
         const dhOwn = hav(lat, lng, Number(firstOwn.pickup_lat), Number(firstOwn.pickup_lng)) * roadFactor;
         const waitH = oBegin !== null ? (oBegin - t) / HOUR - dhOwn / speed : 0;
-        const limited = driveToday < minDriveForReload || shiftToday < minDriveForReload;
+        const cutoff0 = dayCutoff(lat, lng, t);
+        const limited = driveToday < cutoff0 || shiftToday < cutoff0;
         if (oBegin !== null && waitH > (limited ? resetH + maxIdle : maxIdle)) {
           let bestFill: any = null;
           for (const c of loads) {
@@ -226,6 +253,7 @@ Deno.serve(async (req) => {
       let wall = "No more fitting loads";
       while (legs.length < maxLegs) {
         let best: any = null;
+        const cutoff = dayCutoff(lat, lng, t);
         for (const c of loads) {
           if (taken.has(c.load_number)) continue;
           if (isFlatLoad(c.pickup_city, c.pickup_state) !== driverFlat) continue; // flatbed freight <-> flatbed drivers only
@@ -254,7 +282,7 @@ Deno.serve(async (req) => {
           if (start > pEnd) continue; // can't make the SET pickup time -- times are never changed
           // Same-day utilization: how long the truck sits between being empty and the pickup starting.
           const idleH = Math.max(0, (start - t) / HOUR - dh / speed);
-          const limitedToday = driveToday < minDriveForReload || shiftToday < minDriveForReload;
+          const limitedToday = driveToday < cutoff || shiftToday < cutoff;
           const maxWait = limitedToday ? resetH + maxIdle : maxIdle;
           if (idleH > maxWait) {
             if (!skippedLater || start < skippedLater.start) skippedLater = { start, load: c.load_number, city: c.pickup_city, st: c.pickup_state, idleH };
@@ -318,8 +346,10 @@ Deno.serve(async (req) => {
       const endsAt = last ? `${endCity} · ${etLabel(ts(last.delivery_at)!)}` : null;
       const fromPoint = legs.length === 0 ? emptyPoint : endCity;
       const laterNote = skippedLater ? ` Nearest open reload ${skippedLater.load} (${skippedLater.city ?? "?"}, ${skippedLater.st ?? ""}) isn't until ${etLabel(skippedLater.start)} -- ${Math.round(skippedLater.idleH)}h idle.` : "";
-      const todayNote = driveToday >= minDriveForReload && shiftToday >= minDriveForReload
-        ? ` ${Math.round(driveToday * 10) / 10}h drive / ${Math.round(shiftToday * 10) / 10}h shift left that day -- source a load.` : "";
+      const endStrong = strongMarket(lat, lng, t);
+      const endCutoff = endStrong ? minDriveStrong : minDriveForReload;
+      const todayNote = driveToday >= endCutoff && shiftToday >= endCutoff
+        ? ` ${Math.round(driveToday * 10) / 10}h drive / ${Math.round(shiftToday * 10) / 10}h shift left that day${endStrong ? ` in a strong market (${endStrong})` : ""} -- source a load.` : "";
       const tailGap = (legs.length === 0 || (wall === "No more fitting loads" && (hoursLeft >= 15 || skippedLater)))
         ? `${fromPoint} → ? after ${etLabel(t)} (${Math.round(hoursLeft)} hrs left on cycle).${todayNote}${laterNote}`
         : "";
@@ -341,7 +371,7 @@ Deno.serve(async (req) => {
     const gapLanes = proposals.filter((x) => x.p.gap_lane).length;
     const { data: run, error: runErr } = await admin.from("chain_runs").insert({
       run_by: runBy, drivers_chained: proposals.filter((x) => x.legs.length > 0).length, loads_used: loadsUsed, gap_lanes: gapLanes,
-      params: { speed, roadFactor, maxDeadhead, maxLegs, savings, includeCapLog, candidateLoads: loads.length, drivers: eligibleDrivers.length, maxIdle, minDriveForReload, resetH, wIdle },
+      params: { speed, roadFactor, maxDeadhead, maxLegs, savings, includeCapLog, candidateLoads: loads.length, drivers: eligibleDrivers.length, maxIdle, minDriveForReload, minDriveStrong, strongRadius, strongMinLoads, resetH, wIdle },
     }).select("id").single();
     if (runErr) throw runErr;
     await admin.from("chain_proposals").update({ status: "superseded" }).eq("status", "proposed");
