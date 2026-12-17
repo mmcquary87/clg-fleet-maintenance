@@ -1,15 +1,18 @@
 import { useMemo, useState } from "react";
-import { Plus, Loader2, Search, Gauge } from "lucide-react";
-import { Button, Badge, Alert, Input, Page, PageHeader } from "../../ds";
+import { Plus, Loader2, Search, Gauge, Download, StickyNote } from "lucide-react";
+import { Button, Badge, Alert, Input, Page, PageHeader, Select } from "../../ds";
 import { useUnits } from "../../hooks/useUnits";
 import { useUnitActivity } from "../../hooks/useUnitActivity";
 import { useUnitFaults } from "../../hooks/useUnitFaults";
 import { useIsMobile } from "../../hooks/useIsMobile";
+import { useUnitNotes } from "../../hooks/useUnitNotes";
+import { downloadCsv } from "../../lib/exportCsv";
 import { worstStatus, resolveMilestone, nextDueDate, MILESTONES } from "../../lib/maintenanceSchedule";
 import UnitForm from "./UnitForm";
 import UnitDetailPage from "./UnitDetailPage";
 import BulkPmIntervalEditor from "./BulkPmIntervalEditor";
 import PmAlertsPanel from "./PmAlertsPanel";
+import UnitNotesSection from "./UnitNotesSection";
 
 const OWNERSHIP_BADGE = { penske_lease: "Penske", hale_lease: "Hale" };
 
@@ -84,6 +87,38 @@ function PmCell({ main, alt, status, strong }) {
   );
 }
 
+// Next PM as numbers, for the "Next PM" filter, the PM-soonest sort and the CSV: miles left (mileage interval) or days left
+// (date interval), whichever the PM columns show. null = can't tell (no interval / no odometer / no last PM).
+function pmRemaining(unit) {
+  const r = resolveMilestone(PM_MILESTONE, unit);
+  if (r.usingMileage && r.milesRemaining != null) return { miles: r.milesRemaining, days: null };
+  const dateDue = nextDueDate(unit.last_pm_date, unit.pm_interval_days);
+  if (dateDue) return { miles: null, days: Math.round((new Date(dateDue + "T00:00:00") - new Date(new Date().toISOString().slice(0, 10) + "T00:00:00")) / 86400000) };
+  return { miles: null, days: null };
+}
+const PM_FILTERS = [
+  { value: "any", label: "Next PM: any" },
+  { value: "overdue", label: "PM overdue" },
+  { value: "m1000", label: "PM within 1,000 mi" },
+  { value: "m2500", label: "PM within 2,500 mi" },
+  { value: "m5000", label: "PM within 5,000 mi" },
+  { value: "m10000", label: "PM within 10,000 mi" },
+  { value: "d14", label: "PM within 14 days" },
+  { value: "d30", label: "PM within 30 days" },
+  { value: "none", label: "No PM interval / data" },
+];
+function matchesPmFilter(unit, f) {
+  if (f === "any") return true;
+  const { miles, days } = pmRemaining(unit);
+  if (f === "none") return miles == null && days == null;
+  if (f === "overdue") return (miles != null && miles < 0) || (days != null && days < 0);
+  if (f.startsWith("m")) return miles != null && miles <= Number(f.slice(1));
+  if (f.startsWith("d")) return days != null && days <= Number(f.slice(1));
+  return true;
+}
+// Sort key: miles left, with days converted at ~500 mi/day so date-based PMs interleave sensibly; unknown last.
+const pmSortKey = (unit) => { const { miles, days } = pmRemaining(unit); return miles ?? (days != null ? days * 500 : Infinity); };
+
 function maintenanceBadge(status) {
   if (status === "overdue") return { tone: "critical", label: "Overdue" };
   if (status === "due_soon") return { tone: "accent", label: "Due soon" };
@@ -96,7 +131,7 @@ function maintenanceBadge(status) {
 // "View full profile" rather than being squeezed in here; this panel's job
 // is the same one the design gave it: enough to judge the row without
 // leaving the list.
-function UnitPanel({ unit, activity, faults, isMobile, onOpenFull, onToggleActive }) {
+function UnitPanel({ unit, activity, faults, isMobile, onOpenFull, onToggleActive, notes, onAddNote, onResolveNote }) {
   const isTrailer = unit.type === "Trailer";
   const condition = conditionFor(unit, faults);
   const maint = maintenanceBadge(worstStatus(unit));
@@ -168,6 +203,8 @@ function UnitPanel({ unit, activity, faults, isMobile, onOpenFull, onToggleActiv
         </div>
       )}
 
+      <UnitNotesSection unit={unit} notes={notes ?? []} onAdd={onAddNote} onResolve={onResolveNote} />
+
       <Button size="sm" fullWidth onClick={onOpenFull} style={{ marginTop: 14 }}>
         View full profile
       </Button>
@@ -181,7 +218,7 @@ function UnitPanel({ unit, activity, faults, isMobile, onOpenFull, onToggleActiv
   );
 }
 
-function UnitRow({ unit, activity, faults, selected, isTrailer, isMobile, onSelect }) {
+function UnitRow({ unit, activity, faults, selected, isTrailer, isMobile, onSelect, note }) {
   const condition = conditionFor(unit, faults);
   const flagBadge = condition === "down" ? <Badge tone="critical">Down</Badge>
     : condition === "check_engine" ? <Badge tone="accent" style={{ whiteSpace: "nowrap" }}>Check</Badge>
@@ -212,6 +249,7 @@ function UnitRow({ unit, activity, faults, selected, isTrailer, isMobile, onSele
         <div style={{ fontSize: 11.5, color: "var(--clg-text-muted)", paddingLeft: 15 }}>
           {isTrailer ? unit.vin || "—" : unit.current_location || "—"} · {fmtMoney(activity ? activity.spendYtd : 0)} YTD
         </div>
+        {note && <div style={{ fontSize: 11.5, paddingLeft: 15, color: "var(--clg-navy)" }}>Note: {note.body}</div>}
         {pm && (
           <div style={{ fontSize: 11.5, paddingLeft: 15, color: PM_COLOR[pm.status] ?? "var(--clg-text-muted)" }}>
             PM: {pm.left}{pm.dueAt !== "—" ? ` · due at ${pm.dueAt}` : ""}
@@ -243,6 +281,11 @@ function UnitRow({ unit, activity, faults, selected, isTrailer, isMobile, onSele
         <div style={{ fontSize: 11, color: "var(--clg-text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {isTrailer ? unit.vin || "—" : unit.current_location || "—"}
         </div>
+        {note && (
+          <div title={note.body} style={{ fontSize: 11, color: "var(--clg-navy)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 4 }}>
+            <StickyNote size={11} aria-hidden="true" style={{ flexShrink: 0 }} /> {note.body}
+          </div>
+        )}
       </div>
       {!isTrailer && <div style={{ color: "var(--clg-text-body)" }}>{unit.odometer ? `${unit.odometer.toLocaleString()} mi` : "—"}</div>}
       {!isTrailer && <PmCell main={pm.left} alt={pm.leftAlt} status={pm.status} strong />}
@@ -261,6 +304,9 @@ export default function UnitsView({ canViewAssetLifecycle }) {
   const [showPmBulkEditor, setShowPmBulkEditor] = useState(false);
   const [statusFilter, setStatusFilter] = useState("active");
   const [maintFilter, setMaintFilter] = useState("all");
+  const [pmFilter, setPmFilter] = useState("any");
+  const [sortBy, setSortBy] = useState("attention");
+  const { byUnitId: notesByUnit, addNote, resolveNote } = useUnitNotes();
   const [typeTab, setTypeTab] = useState("Truck");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(null);
@@ -279,6 +325,7 @@ export default function UnitsView({ canViewAssetLifecycle }) {
     const rows = units
       .filter((u) => q || statusFilter === "all" || (statusFilter === "active" ? u.is_active : !u.is_active))
       .filter((u) => q || maintFilter === "all" || worstStatus(u) === maintFilter)
+      .filter((u) => q || matchesPmFilter(u, pmFilter))
       .filter((u) => q || (typeTab === "Truck" ? u.type !== "Trailer" : u.type === "Trailer"))
       .filter((u) => {
         if (!q) return true;
@@ -287,6 +334,8 @@ export default function UnitsView({ canViewAssetLifecycle }) {
     // Attention first (down, then check-engine), then by YTD spend --
     // never unit-number order, which buries every real problem behind
     // whichever unit happens to sort first alphabetically.
+    if (sortBy === "pm") return rows.sort((a, b) => pmSortKey(a) - pmSortKey(b) || String(a.number).localeCompare(String(b.number)));
+    if (sortBy === "number") return rows.sort((a, b) => String(a.number).localeCompare(String(b.number), undefined, { numeric: true }));
     return rows.sort((a, b) => {
       const rank = (u) => {
         const c = conditionFor(u, faultsByUnitId[u.id]);
@@ -296,7 +345,22 @@ export default function UnitsView({ canViewAssetLifecycle }) {
       if (rankDiff !== 0) return rankDiff;
       return (byUnitId[b.id]?.spendYtd ?? 0) - (byUnitId[a.id]?.spendYtd ?? 0);
     });
-  }, [units, statusFilter, maintFilter, typeTab, query, faultsByUnitId, byUnitId]);
+  }, [units, statusFilter, maintFilter, pmFilter, sortBy, typeTab, query, faultsByUnitId, byUnitId]);
+
+  // CSV of exactly what's on screen (current tab, filters, search and sort).
+  const exportCsv = () => downloadCsv(`units-${typeTab.toLowerCase()}s-${new Date().toISOString().slice(0, 10)}.csv`, visible, [
+    { label: "Unit", value: (u) => u.number }, { label: "Type", value: (u) => u.type }, { label: "Active", value: (u) => (u.is_active ? "Yes" : "No") },
+    { label: "Ownership", value: (u) => u.ownership }, { label: "Year", value: (u) => u.year }, { label: "Make", value: (u) => u.make }, { label: "Model", value: (u) => u.model },
+    { label: "VIN", value: (u) => u.vin }, { label: "Plate", value: (u) => u.plate_number }, { label: "Domicile", value: (u) => u.domicile },
+    { label: "Location", value: (u) => u.current_location }, { label: "Odometer", value: (u) => u.odometer },
+    { label: "PM left", value: (u) => (u.type === "Trailer" ? "" : pmInfo(u).left) }, { label: "PM due at", value: (u) => (u.type === "Trailer" ? "" : pmInfo(u).dueAt) },
+    { label: "PM miles left", value: (u) => pmRemaining(u).miles ?? "" }, { label: "PM days left", value: (u) => pmRemaining(u).days ?? "" },
+    { label: "Last PM odometer", value: (u) => u.last_pm_odometer }, { label: "PM interval (mi)", value: (u) => u.pm_interval_miles },
+    { label: "Last PM date", value: (u) => u.last_pm_date }, { label: "PM interval (days)", value: (u) => u.pm_interval_days },
+    { label: "Maintenance status", value: (u) => worstStatus(u) }, { label: "Condition", value: (u) => CONDITION_LABEL[conditionFor(u, faultsByUnitId[u.id])] },
+    { label: "Spend YTD", value: (u) => Math.round(byUnitId[u.id]?.spendYtd ?? 0) },
+    { label: "Latest maintenance note", value: (u) => notesByUnit[u.id]?.[0]?.body ?? "" },
+  ]);
 
   const truckCount = units.filter((u) => u.type !== "Trailer" && u.is_active).length;
   const trailerCount = units.filter((u) => u.type === "Trailer" && u.is_active).length;
@@ -330,6 +394,7 @@ export default function UnitsView({ canViewAssetLifecycle }) {
             <Search size={14} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--clg-cool)" }} />
             <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Unit, VIN, plate…" style={{ paddingLeft: 30, fontSize: isMobile ? 16 : undefined }} />
           </div>
+          <Button variant="outline" size="sm" iconLeft={<Download size={16} />} onClick={exportCsv} disabled={visible.length === 0}>Export CSV</Button>
           <Button variant="outline" size="sm" iconLeft={<Gauge size={16} />} onClick={() => setShowPmBulkEditor(true)}>Edit PM intervals</Button>
           <Button size="sm" iconLeft={<Plus size={16} />} onClick={() => setShowForm(true)}>New unit</Button>
         </div>
@@ -378,7 +443,16 @@ export default function UnitsView({ canViewAssetLifecycle }) {
             </button>
           ))}
         </div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          {typeTab !== "Trailer" && (
+            <div style={{ width: 200 }}>
+              <Select value={pmFilter} onChange={(e) => { setPmFilter(e.target.value); if (e.target.value !== "any") setSortBy("pm"); }} options={PM_FILTERS} aria-label="Filter by next PM" />
+            </div>
+          )}
+          <div style={{ width: 190 }}>
+            <Select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Sort units"
+              options={[{ value: "attention", label: "Sort: needs attention" }, ...(typeTab !== "Trailer" ? [{ value: "pm", label: "Sort: next PM soonest" }] : []), { value: "number", label: "Sort: unit number" }]} />
+          </div>
           <div style={{ display: "flex", gap: 6 }}>
             {[
               { key: "all", label: "All maintenance", color: "var(--clg-royal)" },
@@ -445,7 +519,7 @@ export default function UnitsView({ canViewAssetLifecycle }) {
             )}
             {visible.map((u) => (
               <UnitRow
-                key={u.id} unit={u} activity={byUnitId[u.id]} faults={faultsByUnitId[u.id]}
+                key={u.id} unit={u} activity={byUnitId[u.id]} faults={faultsByUnitId[u.id]} note={notesByUnit[u.id]?.[0]}
                 selected={(selectedUnit?.id ?? visible[0]?.id) === u.id}
                 isTrailer={typeTab === "Trailer"}
                 isMobile={isMobile}
@@ -466,6 +540,7 @@ export default function UnitsView({ canViewAssetLifecycle }) {
               isMobile={isMobile}
               onOpenFull={() => setOpenUnitId(selectedUnit.id)}
               onToggleActive={() => toggleActive(selectedUnit.id, !selectedUnit.is_active)}
+              notes={notesByUnit[selectedUnit.id]} onAddNote={addNote} onResolveNote={resolveNote}
             />
           )}
         </div>
