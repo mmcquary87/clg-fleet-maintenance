@@ -65,3 +65,9 @@ The 6 h / 3 h / -2 values are starting values, not confirmed -- editable in Disp
   picking up within that radius in the next 24 h -- the "done for the day" cutoff drops from 3 h to
   `planning.min_drive_hours_strong_market` (1 h), so freight is still sourced. The gap note names why the market counts as
   strong. Starting values, not confirmed.
+- Early-ship asks: when a driver with hours would sit for a later pickup (their own next planned load, or the nearest
+  unassigned reload), each run drafts a Next moves task (customer update, email) asking that load's customer whether it
+  can ship earlier, from when the driver could be there. Drafts only -- nothing is sent. One open task per load
+  (`early:<load>`); if several drivers point at the same load, the one who can be there first is named. A ready time
+  between 8 PM and 6 AM ET is moved to 6 AM; gaps under 2 h, CapLog loads and Crossville appointments are skipped. A later
+  run refreshes an open ask, never reopens one a person sent or dismissed, and closes asks it no longer needs.
