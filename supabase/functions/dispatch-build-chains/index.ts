@@ -317,7 +317,7 @@ Deno.serve(async (req) => {
       const endCity = last ? `${last.delivery_city ?? "?"}, ${last.delivery_state ?? ""}` : emptyPoint;
       const endsAt = last ? `${endCity} · ${etLabel(ts(last.delivery_at)!)}` : null;
       const fromPoint = legs.length === 0 ? emptyPoint : endCity;
-      const laterNote = skippedLater ? ` Next planned reload ${skippedLater.load} (${skippedLater.city ?? "?"}, ${skippedLater.st ?? ""}) isn't until ${etLabel(skippedLater.start)} -- ${Math.round(skippedLater.idleH)}h idle.` : "";
+      const laterNote = skippedLater ? ` Nearest open reload ${skippedLater.load} (${skippedLater.city ?? "?"}, ${skippedLater.st ?? ""}) isn't until ${etLabel(skippedLater.start)} -- ${Math.round(skippedLater.idleH)}h idle.` : "";
       const todayNote = driveToday >= minDriveForReload && shiftToday >= minDriveForReload
         ? ` ${Math.round(driveToday * 10) / 10}h drive / ${Math.round(shiftToday * 10) / 10}h shift left that day -- source a load.` : "";
       const tailGap = (legs.length === 0 || (wall === "No more fitting loads" && (hoursLeft >= 15 || skippedLater)))
