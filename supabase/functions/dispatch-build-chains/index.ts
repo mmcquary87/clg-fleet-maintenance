@@ -420,7 +420,8 @@ Deno.serve(async (req) => {
       const { error } = was
         ? await admin.from("next_moves").update(fields).eq("id", was.id)
         : await admin.from("next_moves").insert({ ...fields, dedupe_key: key, kind: "customer_update", audience: "customer", channel: "email", source: "rule", priority: 2, recipient_name: L.customer_name ?? null, status: "open" });
-      if (!error && !was) asksOpened++;
+      if (error) throw error;
+      if (!was) asksOpened++;
     }
     // Open asks this run no longer needs (driver chained, load moved or picked up) are closed.
     const { data: openAsks } = await admin.from("next_moves").select("id, dedupe_key").like("dedupe_key", "early:%").eq("status", "open");
