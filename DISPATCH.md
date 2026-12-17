@@ -47,3 +47,16 @@ approved home-time data feeds in yet (`planned_home_time` is empty), so no drive
 - Board cleanup: proposed open→covered time changes, split check-call gaps, facility watch-outs (Mendez, St. Mary's, DHL early-load).
 - Pressure: Louisville yard trailer count.
 - Back-filling `original_lbt` for existing loads from the hourly Alvys backup sheet (history since 2026-08-26).
+
+## Chains: same-day utilization (Dec 17 2026)
+
+The chain builder (`dispatch-build-chains`) no longer lets a driver sit 1-2 days for a reload while they still have hours that
+day. Using each truck's Samsara clock (`unit_hos_status` drive/shift remaining, less the drive to get empty):
+- The next pickup must start within `planning.max_idle_hours` (6) of the driver being empty. If nothing fits, the chain stops
+  and the gap note says "source a load", with the drive/shift hours left and the nearest open reload that was skipped.
+- A driver with under `planning.min_drive_hours_for_reload` (3) drive or shift hours left that day is treated as done; a
+  next-day pickup is fine up to the 10-hour reset (`planning.reset_hours`) plus the max idle.
+- If the driver already has a planned load in Alvys that is too far out, the builder looks for a FILL load that picks up near
+  the empty point and still gets the driver back to that planned pickup in time; none found -> "Idle ~Xh ... source a load".
+- Every hour of waiting costs `chain_weight_idle_per_hour` (-2) in the score.
+The 6 h / 3 h / -2 values are starting values, not confirmed -- editable in Dispatch -> Rules.
