@@ -143,9 +143,9 @@ export default function Dashboard({ session }) {
   const isRecruiter = profile?.role === "recruiter";
   const isDriver = profile?.role === "driver";
   // Dispatch screens are for planners: dispatcher / operations / admin (the data views enforce it too).
-  const canUseDispatch = pages ? !!pages.dispatch : isAdmin || profile?.role === "dispatcher" || profile?.role === "operations";
+  const canUseDispatch = pages ? !!pages.dispatch : isAdmin || profile?.role === "dispatcher" || profile?.role === "maintenance" || profile?.role === "operations";
   // Coaching shows driver scores: same roles that may read the drivers table (admin / dispatcher / safety).
-  const canUseCoaching = pages ? !!pages.coaching : isAdmin || profile?.role === "dispatcher" || profile?.role === "safety";
+  const canUseCoaching = pages ? !!pages.coaching : isAdmin || profile?.role === "dispatcher" || profile?.role === "maintenance" || profile?.role === "safety";
   // A pure recruiter account (not also admin) only ever sees the
   // Recruiting nav group (Sidebar enforces that), so pin its content here
   // too regardless of what's in localStorage/state -- otherwise a stale
@@ -272,7 +272,7 @@ export default function Dashboard({ session }) {
           {effectiveTab === "accountability" && <AccountabilityView session={session} />}
           {effectiveTab === "coaching" && canUseCoaching && <CoachingView isAdmin={isAdmin} />}
           {effectiveTab === "brain" && canUseBrain && <BrainView isOwner={!!brainAccess?.is_owner} panels={brainAccess?.panels} onNavigate={navigate} />}
-          {effectiveTab === "devices" && <DevicesView canManage={isAdmin || ["dispatcher", "mechanic", "operations", "safety"].includes(profile?.role)} />}
+          {effectiveTab === "devices" && <DevicesView canManage={isAdmin || ["dispatcher", "maintenance", "mechanic", "operations", "safety"].includes(profile?.role)} />}
           {effectiveTab === "planningRecommendations" && !isMechanic && <PlanningRecommendations />}
           {effectiveTab === "dispatchDrivers" && canUseDispatch && <DispatchDriversView />}
           {effectiveTab === "dispatchPressure" && canUseDispatch && <DispatchPressureView />}

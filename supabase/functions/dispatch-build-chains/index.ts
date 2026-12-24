@@ -74,7 +74,7 @@ Deno.serve(async (req) => {
     const { data: { user } } = await caller.auth.getUser();
     if (user) {
       const { data: prof } = await admin.from("profiles").select("role, full_name").eq("id", user.id).maybeSingle();
-      if (!prof || !["dispatcher", "operations", "admin"].includes(prof.role)) return json({ error: "Only dispatchers, operations and admins can build chains" }, 403);
+      if (!prof || !["dispatcher", "maintenance", "operations", "admin"].includes(prof.role)) return json({ error: "Only dispatchers, maintenance, operations and admins can build chains" }, 403);
       runBy = prof.full_name?.trim() || user.email || "unknown";
     } else {
       // Not a signed-in user: allow only a service-role token (e.g. a future schedule). verify_jwt has already

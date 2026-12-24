@@ -58,7 +58,7 @@ Deno.serve(async (req) => {
     const { data: { user } } = await caller.auth.getUser();
     if (user) {
       const { data: prof } = await admin.from("profiles").select("role").eq("id", user.id).maybeSingle();
-      if (!prof || !["admin", "dispatcher", "mechanic", "operations", "safety"].includes(prof.role)) return json({ error: "Not allowed to sync devices" }, 403);
+      if (!prof || !["admin", "dispatcher", "maintenance", "mechanic", "operations", "safety"].includes(prof.role)) return json({ error: "Not allowed to sync devices" }, 403);
     } else {
       let role = "";
       try { role = JSON.parse(atob(authHeader.replace(/^Bearer\s+/i, "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).role ?? ""; } catch { /* not a JWT */ }
