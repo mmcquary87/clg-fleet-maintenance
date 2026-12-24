@@ -9,6 +9,7 @@ import { useFailedMidTripInspections } from "../../hooks/useFailedMidTripInspect
 import { useDraftMidTripInspections } from "../../hooks/useDraftMidTripInspections";
 import EmptyState from "../EmptyState";
 import TractorInspectionForm from "./TractorInspectionForm";
+import { inspectionFiledMessage } from "../../lib/tractorInspectionItems";
 import MidTripInspectionForm from "./MidTripInspectionForm";
 import MidTripReinspectionSheet from "./MidTripReinspectionSheet";
 import AnnualInspectionForm from "./AnnualInspectionForm";
@@ -76,13 +77,9 @@ export default function MechanicView() {
     return (
       <TractorInspectionForm
         onCancel={() => setInspecting(false)}
-        onFiled={(id, raisedCount) => {
+        onFiled={(id, raisedCount, extra) => {
           setInspecting(false);
-          setFiledNotice(
-            raisedCount > 0
-              ? `Inspection filed — ${raisedCount} work order${raisedCount === 1 ? "" : "s"} raised.`
-              : "Inspection filed — nothing needed attention."
-          );
+          setFiledNotice(inspectionFiledMessage(raisedCount, extra));
           reload();
         }}
       />

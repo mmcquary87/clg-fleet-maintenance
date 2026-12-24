@@ -76,11 +76,11 @@ function CheckRow({ item, value, onChange }) {
 // inspections" list (including resuming a saved draft) are left as
 // follow-ups -- a Save as Draft here still persists the record, just
 // without a list view to find it again yet.
-export default function TractorInspectionForm({ onCancel, onFiled }) {
+export default function TractorInspectionForm({ onCancel, onFiled, initialUnitNumber = "", backLabel = "Back to queue" }) {
   const { session } = useAuth();
   const { profile } = useProfile(session?.user?.id);
   const isMobile = useIsMobile();
-  const [form, setForm] = useState(emptyForm());
+  const [form, setForm] = useState(emptyForm(initialUnitNumber));
   const [unitId, setUnitId] = useState(null);
   const [unitNotFound, setUnitNotFound] = useState(false);
   const [looking, setLooking] = useState(false);
@@ -93,17 +93,36 @@ export default function TractorInspectionForm({ onCancel, onFiled }) {
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
   const setInput = (key) => (e) => set(key)(e.target.value);
 
-  const lookupUnit = async () => {
-    const number = form.unit_number.trim();
+  const lookupUnit = async (numberArg) => {
+    const number = (typeof numberArg === "string" ? numberArg : form.unit_number).trim();
     if (!number) return;
     setLooking(true);
     setUnitId(null);
     setUnitStats(null);
-    const { data } = await supabase.from("units").select("id, number").ilike("number", number).maybeSingle();
+    const { data } = await supabase.from("units")
+      .select("id, number, driver_name, odometer, plate_state, plate_number, kill_switch_location, prepass_number, loves_rfid_number")
+      .ilike("number", number).maybeSingle();
     setUnitId(data?.id ?? null);
     setUnitNotFound(!data);
+    // Prefill what OS already knows about the truck; only empty fields, so nothing typed is overwritten.
+    if (data) {
+      const plate = [data.plate_state, data.plate_number].filter(Boolean).join(" ");
+      setForm((f) => ({
+        ...f,
+        driver_name: f.driver_name || data.driver_name || "",
+        odometer: f.odometer || (data.odometer != null ? String(Math.round(Number(data.odometer))) : ""),
+        tag_plate: f.tag_plate || plate,
+        kill_switch_location: f.kill_switch_location || data.kill_switch_location || "",
+        prepass_transponder_number: f.prepass_transponder_number || data.prepass_number || "",
+        loves_rfid_number: f.loves_rfid_number || data.loves_rfid_number || "",
+      }));
+    }
     setLooking(false);
   };
+
+  useEffect(() => {
+    if (initialUnitNumber) lookupUnit(initialUnitNumber);
+  }, [initialUnitNumber]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!unitId) return;
@@ -209,13 +228,26 @@ export default function TractorInspectionForm({ onCancel, onFiled }) {
         tractor_inspection_id: inspection.id,
       }));
 
-      let raisedCount = 0;
-      if (status === "filed" && (checklistRows.length > 0 || damageRows.length > 0)) {
-        const { error: woErr } = await supabase.from("work_orders").insert([...checklistRows, ...damageRows]);
-        if (woErr) throw woErr;
-        raisedCount = checklistRows.length + damageRows.length;
+      let raisedCount = 0, skippedCount = 0, followups = null;
+      if (status === "filed") {
+        // Don't raise the same work order twice: an item already open on this truck from an earlier inspection is skipped.
+        const { data: openWos } = await supabase.from("work_orders").select("complaint")
+          .eq("unit_id", unitId).eq("voided", false).neq("status", "Closed").not("tractor_inspection_id", "is", null);
+        const openComplaints = new Set((openWos ?? []).map((w) => w.complaint));
+        const freshChecklist = checklistRows.filter((r) => !openComplaints.has(r.complaint));
+        skippedCount = checklistRows.length - freshChecklist.length;
+        const rows = [...freshChecklist, ...damageRows];
+        if (rows.length > 0) {
+          const { error: woErr } = await supabase.from("work_orders").insert(rows);
+          if (woErr) throw woErr;
+          raisedCount = rows.length;
+        }
+        // Unit notes (kill switch, fire extinguisher, binder, return vs assignment) + kill switch location on the truck.
+        const { data: fu, error: fuErr } = await supabase.rpc("tractor_inspection_followups", { p_id: inspection.id });
+        if (fuErr) throw fuErr;
+        followups = fu;
       }
-      onFiled(inspection.id, raisedCount);
+      onFiled(inspection.id, raisedCount, { skippedCount, followups });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -226,7 +258,7 @@ export default function TractorInspectionForm({ onCancel, onFiled }) {
   return (
     <div style={{ maxWidth: 1000, margin: "0 auto", padding: "24px 16px 80px" }}>
       <button onClick={onCancel} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", cursor: "pointer", color: "var(--clg-royal)", marginBottom: 16, fontSize: 13 }}>
-        <ChevronLeft size={16} /> Back to queue
+        <ChevronLeft size={16} /> {backLabel}
       </button>
 
       <div style={{ fontFamily: "var(--clg-font-heading)", fontWeight: 700, fontSize: 22, color: "var(--clg-navy)", marginBottom: 4 }}>
@@ -234,7 +266,8 @@ export default function TractorInspectionForm({ onCancel, onFiled }) {
       </div>
       <div style={{ fontSize: 13.5, color: "var(--clg-text-muted)", marginBottom: 20 }}>
         Inspect the vehicle to identify damage and defects on assignment and again on return. Anything marked
-        needs attention becomes a work order when the form is filed.
+        needs attention becomes a work order when the form is filed. A missing kill switch, fire extinguisher or binder
+        document also goes on the truck as a maintenance note, and a return inspection is compared with the assignment one.
       </div>
 
       {error && <Alert tone="critical" title="Couldn't save" style={{ marginBottom: 16 }}>{error}</Alert>}

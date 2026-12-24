@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 
 const UNIT_SELECT =
-  "id, number, type, vin, is_active, current_location, driver_name, odometer, " +
+  "id, number, type, vin, is_active, current_location, driver_name, odometer, kill_switch_location, prepass_number, loves_rfid_number, " +
   "year, make, model, fuel_type, last_fuel_percent, samsara_synced_at, load_trip_id, domicile, warranty_status, " +
   "last_pm_date, pm_interval_days, last_pm_odometer, pm_interval_miles, last_annual_inspection_date, last_midtrip_date, midtrip_interval_days, " +
   "last_transmission_fluid_odometer, transmission_fluid_interval_miles, " +

@@ -60,3 +60,16 @@ export function countChecked(inspection) {
 export function countNeedsAttention(inspection) {
   return ALL_CHECK_ITEMS.filter((item) => inspection[item.key] === false);
 }
+
+// The one-line notice shown after an inspection is filed (work orders raised + the automatic follow-ups).
+export function inspectionFiledMessage(raisedCount, extra = {}) {
+  const parts = [raisedCount > 0 ? `${raisedCount} work order${raisedCount === 1 ? "" : "s"} raised` : "no new work orders"];
+  if (extra.skippedCount > 0) parts.push(`${extra.skippedCount} already open, not raised again`);
+  const fu = extra.followups ?? {};
+  const opened = ["kill_switch", "fire_ext", "binder"].filter((k) => fu[k] === "opened").length;
+  const resolved = ["kill_switch", "fire_ext", "binder"].filter((k) => fu[k] === "resolved").length;
+  if (opened) parts.push(`${opened} maintenance note${opened === 1 ? "" : "s"} added to the truck`);
+  if (resolved) parts.push(`${resolved} note${resolved === 1 ? "" : "s"} closed (fixed)`);
+  if (fu.returned_not_ok) parts.push(fu.returned_not_ok.startsWith("no ") ? "no assignment inspection on file to compare" : `returned not OK: ${fu.returned_not_ok}`);
+  return `Inspection filed — ${parts.join("; ")}.`;
+}
