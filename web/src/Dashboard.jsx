@@ -6,6 +6,7 @@ import Sidebar from "./components/Sidebar";
 import Board from "./components/board/Board";
 import SpendView from "./components/SpendView";
 import VendorsView from "./components/vendors/VendorsView";
+import FindShopView from "./components/findshop/FindShopView";
 import UnitsView from "./components/units/UnitsView";
 import WorkOrdersView from "./components/workorders/WorkOrdersView";
 import ReceiptInboxView from "./components/workorders/ReceiptInboxView";
@@ -63,6 +64,7 @@ const PAGE_META = {
   spend: { group: "Fleet", page: "Spend" },
   units: { group: "Fleet", page: "Units" },
   vendors: { group: "Fleet", page: "Vendors" },
+  findShop: { group: "Fleet", page: "Find a shop" },
   insurance: { group: "Fleet", page: "Insurance" },
   inspections: { group: "Fleet", page: "Inspections" },
   roster: { group: "Drivers", page: "Drivers" },
@@ -263,6 +265,7 @@ export default function Dashboard({ session }) {
           )}
           {effectiveTab === "operations" && <OperationsView />}
           {effectiveTab === "units" && <UnitsView canViewAssetLifecycle={profile?.role !== "mechanic"} />}
+          {effectiveTab === "findShop" && <FindShopView />}
           {effectiveTab === "vendors" && <VendorsView isAdmin={isAdmin} canApproveShops={profile?.role === "maintenance"} myName={profile?.full_name?.trim() || session.user.email} onGoToWorkOrders={(vendorId) => goToWorkOrders(null, vendorId)} />}
           {effectiveTab === "insurance" && !isMechanic && <InsuranceView onGoToUnits={() => setTab("units")} />}
           {effectiveTab === "inspections" && <InspectionsView onGoToWorkOrders={goToWorkOrders} onGoToUnits={() => setTab("units")} />}
