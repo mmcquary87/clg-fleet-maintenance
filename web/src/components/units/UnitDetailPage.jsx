@@ -203,7 +203,7 @@ function IssueCard({ unit, onSave, saving }) {
 export default function UnitDetailPage({ unitId, onBack, canViewAssetLifecycle }) {
   const { unit, orders, openDefects, recentFaults, trip, hos, maintenanceDue, loading, error, reload, updateSchedule, setIdentity, decodeVin } = useUnitDetail(unitId);
   const [tab, setTab] = useState("overview");
-  const [inspecting, setInspecting] = useState(false);
+  const [inspecting, setInspecting] = useState(null); // null | "assignment" (check out) | "return" (check in)
   const [findingShop, setFindingShop] = useState(false);
   const [filedNotice, setFiledNotice] = useState(null);
   const [inspectionsKey, setInspectionsKey] = useState(0);
@@ -236,10 +236,11 @@ export default function UnitDetailPage({ unitId, onBack, canViewAssetLifecycle }
     return (
       <TractorInspectionForm
         initialUnitNumber={unit.number}
+        inspectionType={inspecting}
         backLabel={`Back to unit ${unit.number}`}
-        onCancel={() => setInspecting(false)}
+        onCancel={() => setInspecting(null)}
         onFiled={(id, raisedCount, extra) => {
-          setInspecting(false);
+          setInspecting(null);
           setFiledNotice(inspectionFiledMessage(raisedCount, extra));
           setInspectionsKey((k) => k + 1);
           reload?.();
@@ -284,9 +285,10 @@ export default function UnitDetailPage({ unitId, onBack, canViewAssetLifecycle }
         <span style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Button size="sm" variant="outline" onClick={() => setFindingShop((v) => !v)}>Find a shop</Button>
           {unit.type === "Truck" && (
-            <Button size="sm" variant="secondary" onClick={() => setInspecting(true)}>
-              Assignment / return inspection
-            </Button>
+            <>
+              <Button size="sm" variant="secondary" onClick={() => setInspecting("assignment")}>Truck check out</Button>
+              <Button size="sm" variant="secondary" onClick={() => setInspecting("return")}>Truck check in</Button>
+            </>
           )}
         </span>
       </div>

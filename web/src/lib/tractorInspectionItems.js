@@ -70,6 +70,7 @@ export function inspectionFiledMessage(raisedCount, extra = {}) {
   const resolved = ["kill_switch", "fire_ext", "binder"].filter((k) => fu[k] === "resolved").length;
   if (opened) parts.push(`${opened} maintenance note${opened === 1 ? "" : "s"} added to the truck`);
   if (resolved) parts.push(`${resolved} note${resolved === 1 ? "" : "s"} closed (fixed)`);
-  if (fu.returned_not_ok) parts.push(fu.returned_not_ok.startsWith("no ") ? "no assignment inspection on file to compare" : `returned not OK: ${fu.returned_not_ok}`);
-  return `Inspection filed — ${parts.join("; ")}.`;
+  if (fu.returned_not_ok) parts.push(fu.returned_not_ok.startsWith("no ") ? "no check-out on file to compare" : `not OK since check-out: ${fu.returned_not_ok}`);
+  const what = extra.type === "return" ? "Truck check in" : extra.type === "assignment" ? "Truck check out" : "Inspection";
+  return `${what} filed — ${parts.join("; ")}.`;
 }

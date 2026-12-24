@@ -47,7 +47,7 @@ export default function MechanicView() {
   const [selectedId, setSelectedId] = useState(null);
   const [reinspectingInsp, setReinspectingInsp] = useState(null);
   const [creatingNew, setCreatingNew] = useState(false);
-  const [inspecting, setInspecting] = useState(false);
+  const [inspecting, setInspecting] = useState(null); // null | "assignment" (truck check out) | "return" (truck check in)
   const [annualInspecting, setAnnualInspecting] = useState(false);
   const [midTripInspecting, setMidTripInspecting] = useState(false);
   const [resumingDraftId, setResumingDraftId] = useState(null);
@@ -76,9 +76,11 @@ export default function MechanicView() {
   if (inspecting) {
     return (
       <TractorInspectionForm
-        onCancel={() => setInspecting(false)}
+        key={inspecting}
+        inspectionType={inspecting}
+        onCancel={() => setInspecting(null)}
         onFiled={(id, raisedCount, extra) => {
-          setInspecting(false);
+          setInspecting(null);
           setFiledNotice(inspectionFiledMessage(raisedCount, extra));
           reload();
         }}
@@ -144,8 +146,11 @@ export default function MechanicView() {
           Mechanic queue
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <Button size="md" variant="outline" iconLeft={<ClipboardCheck size={15} />} onClick={() => setInspecting(true)}>
-            Tractor inspection
+          <Button size="md" variant="outline" iconLeft={<ClipboardCheck size={15} />} onClick={() => setInspecting("assignment")}>
+            Truck check out
+          </Button>
+          <Button size="md" variant="outline" iconLeft={<ClipboardCheck size={15} />} onClick={() => setInspecting("return")}>
+            Truck check in
           </Button>
           <Button size="md" variant="outline" iconLeft={<ClipboardCheck size={15} />} onClick={() => setAnnualInspecting(true)}>
             Annual inspection

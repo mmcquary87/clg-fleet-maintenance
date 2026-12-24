@@ -19,7 +19,7 @@ function TractorInspectionRow({ insp }) {
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 0", cursor: "pointer" }} onClick={() => setExpanded((e) => !e)}>
         {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         <span style={{ fontWeight: 600, fontSize: 13 }}>{insp.inspected_at}</span>
-        <Badge tone="neutral">{insp.inspection_type === "return" ? "On return" : "On assignment"}</Badge>
+        <Badge tone="neutral">{insp.inspection_type === "return" ? "Check in" : "Check out"}</Badge>
         {flagged.length > 0
           ? <span style={{ fontSize: 11.5, color: "var(--clg-scarlet)" }}>{flagged.length} flagged</span>
           : <span style={{ fontSize: 11.5, color: "var(--clg-text-muted)" }}>All OK</span>}
@@ -78,9 +78,9 @@ export default function UnitInspectionsPanel({ unitId, unitNumber }) {
 
   return (
     <div>
-      <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-brand)", margin: "4px 0 2px" }}>Assignment / return inspections</div>
+      <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-brand)", margin: "4px 0 2px" }}>Truck check-in / check-out inspections</div>
       {tractorInspections.length === 0
-        ? <div style={{ padding: "10px 0", color: "var(--clg-text-muted)", fontSize: 13 }}>None filed yet. Use "Assignment / return inspection" at the top of this page.</div>
+        ? <div style={{ padding: "10px 0", color: "var(--clg-text-muted)", fontSize: 13 }}>None filed yet. Use "Truck check out" / "Truck check in" at the top of this page.</div>
         : tractorInspections.map((insp) => <TractorInspectionRow key={insp.id} insp={insp} />)}
       <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--clg-text-brand)", margin: "16px 0 2px" }}>Annual inspections</div>
       <UnitAnnualReports unitId={unitId} unitNumber={unitNumber} emptyText="No annual inspections filed in CLGOS for this unit." />

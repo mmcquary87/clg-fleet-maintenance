@@ -18,10 +18,10 @@ function moneyFmt(n) {
   return `$${Math.round(n || 0).toLocaleString()}`;
 }
 
-function emptyForm(unitNumber = "") {
+function emptyForm(unitNumber = "", inspectionType = "assignment") {
   const base = {
     unit_number: unitNumber,
-    inspection_type: "assignment",
+    inspection_type: inspectionType,
     inspected_at: todayIso(),
     driver_name: "", odometer: "", tag_plate: "", smoker: null,
     prepass_transponder_number: "", loves_rfid_number: "", kill_switch_location: "", mattress_condition: "",
@@ -76,11 +76,24 @@ function CheckRow({ item, value, onChange }) {
 // inspections" list (including resuming a saved draft) are left as
 // follow-ups -- a Save as Draft here still persists the record, just
 // without a list view to find it again yet.
-export default function TractorInspectionForm({ onCancel, onFiled, initialUnitNumber = "", backLabel = "Back to queue" }) {
+// Truck Check Out = inspection_type "assignment" (truck goes out to a driver); Truck Check In = "return" (truck comes
+// back). Opened as one or the other from the Mechanic queue / a unit page; the stored values stay assignment / return.
+const CHECK_LABEL = { assignment: "Truck check out", return: "Truck check in" };
+
+// "7/8", "3/4 tank", "60%", "60" -> percent; anything else -> null.
+function fuelPercent(text) {
+  const t = String(text ?? "").trim();
+  const frac = t.match(/^(\d+)\s*\/\s*(\d+)/);
+  if (frac && Number(frac[2]) > 0) return Math.min(100, Math.round((Number(frac[1]) / Number(frac[2])) * 1000) / 10);
+  const pct = t.match(/^(\d+(?:\.\d+)?)\s*%?$/);
+  return pct ? Math.min(100, Number(pct[1])) : null;
+}
+
+export default function TractorInspectionForm({ onCancel, onFiled, initialUnitNumber = "", backLabel = "Back to queue", inspectionType = null }) {
   const { session } = useAuth();
   const { profile } = useProfile(session?.user?.id);
   const isMobile = useIsMobile();
-  const [form, setForm] = useState(emptyForm(initialUnitNumber));
+  const [form, setForm] = useState(emptyForm(initialUnitNumber, inspectionType ?? "assignment"));
   const [unitId, setUnitId] = useState(null);
   const [unitNotFound, setUnitNotFound] = useState(false);
   const [looking, setLooking] = useState(false);
@@ -246,8 +259,22 @@ export default function TractorInspectionForm({ onCancel, onFiled, initialUnitNu
         const { data: fu, error: fuErr } = await supabase.rpc("tractor_inspection_followups", { p_id: inspection.id });
         if (fuErr) throw fuErr;
         followups = fu;
+        // Also a line in the unit's driver check-in / check-out log, so the quick log and the full inspections agree.
+        const flagged = needsAttention.map((i) => i.label);
+        const { error: logErr } = await supabase.from("unit_checkins").insert({
+          unit_id: unitId,
+          event_type: form.inspection_type === "return" ? "check_in" : "check_out",
+          driver_name: form.driver_name.trim() || null,
+          occurred_at: new Date().toISOString(),
+          odometer: form.odometer.trim() === "" ? null : Math.round(Number(form.odometer)),
+          fuel_percent: fuelPercent(form.fuel_level),
+          condition_notes: [`${CHECK_LABEL[form.inspection_type]} inspection filed`, flagged.length ? `not OK: ${flagged.join(", ")}` : "all items OK"]
+            .join(" — "),
+          logged_by: session?.user?.id ?? null,
+        });
+        if (logErr) throw logErr;
       }
-      onFiled(inspection.id, raisedCount, { skippedCount, followups });
+      onFiled(inspection.id, raisedCount, { skippedCount, followups, type: form.inspection_type });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -262,12 +289,14 @@ export default function TractorInspectionForm({ onCancel, onFiled, initialUnitNu
       </button>
 
       <div style={{ fontFamily: "var(--clg-font-heading)", fontWeight: 700, fontSize: 22, color: "var(--clg-navy)", marginBottom: 4 }}>
-        Assigned tractor inspection
+        {CHECK_LABEL[form.inspection_type] ?? "Truck check-in / check-out"}
       </div>
       <div style={{ fontSize: 13.5, color: "var(--clg-text-muted)", marginBottom: 20 }}>
-        Inspect the vehicle to identify damage and defects on assignment and again on return. Anything marked
-        needs attention becomes a work order when the form is filed. A missing kill switch, fire extinguisher or binder
-        document also goes on the truck as a maintenance note, and a return inspection is compared with the assignment one.
+        {form.inspection_type === "return"
+          ? "The truck is coming back from a driver. Anything that was OK at check-out and isn't now is flagged on the truck (check for a chargeback)."
+          : "The truck is going out to a driver. Record its condition and equipment so the check-in can be compared against it."}
+        {" "}Anything marked needs attention becomes a work order when the form is filed; a missing kill switch, fire
+        extinguisher or binder document also goes on the truck as a maintenance note.
       </div>
 
       {error && <Alert tone="critical" title="Couldn't save" style={{ marginBottom: 16 }}>{error}</Alert>}
@@ -275,20 +304,22 @@ export default function TractorInspectionForm({ onCancel, onFiled, initialUnitNu
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 320px", gap: 20, alignItems: "start" }}>
         <div>
           <Card style={{ marginBottom: 16 }}>
-            <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
-              <button
-                onClick={() => set("inspection_type")("assignment")}
-                style={{ ...pillStyle(form.inspection_type === "assignment", "good"), padding: "8px 16px" }}
-              >
-                On assignment
-              </button>
-              <button
-                onClick={() => set("inspection_type")("return")}
-                style={{ ...pillStyle(form.inspection_type === "return", "good"), padding: "8px 16px" }}
-              >
-                On return
-              </button>
-            </div>
+            {!inspectionType && (
+              <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
+                <button
+                  onClick={() => set("inspection_type")("assignment")}
+                  style={{ ...pillStyle(form.inspection_type === "assignment", "good"), padding: "8px 16px" }}
+                >
+                  Check out
+                </button>
+                <button
+                  onClick={() => set("inspection_type")("return")}
+                  style={{ ...pillStyle(form.inspection_type === "return", "good"), padding: "8px 16px" }}
+                >
+                  Check in
+                </button>
+              </div>
+            )}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 14, marginBottom: 14 }}>
               <Field label="Truck #" required>
                 <div style={{ display: "flex", gap: 6 }}>

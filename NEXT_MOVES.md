@@ -128,10 +128,14 @@ in OS; the author or an admin can mark them done. Some Alvys screens show notes 
 switch" is not in its API Notes list), so those are added in OS. Units also has a Next PM filter (overdue / within 1,000-10,000
 mi / within 14-30 days / no PM data), a "next PM soonest" sort, and Export CSV of the rows on screen.
 
-## Assigned tractor inspection follow-up (Units → a unit → "Assignment / return inspection")
+## Truck check out / Truck check in (Mechanic queue, and Units → a unit)
+
+Debbie (Dec 24): two separate inspections. **Truck check out** = truck going out to a driver (stored as inspection_type
+`assignment`); **Truck check in** = truck coming back (`return`). Each opens the same digital form locked to its type.
+Filing either one also adds a line to the unit's driver check-in / check-out log (`unit_checkins`).
 
 The paper "CLG Transportation Assigned Tractor Inspection" form is the digital form in `TractorInspectionForm` (also in the
-Mechanic queue). It now opens from a unit's page, prefilled with the truck's driver, odometer, plate, kill-switch location,
+Mechanic queue). It opens from the Mechanic queue or a unit's page, prefilled with the truck's driver, odometer, plate, kill-switch location,
 Prepass and Love's RFID. Filing it:
 
 - Raises a work order for each No / Needs attention item, skipping one already open on the truck from an earlier inspection.
@@ -139,7 +143,7 @@ Prepass and Love's RFID. Filing it:
   - The truck keeps its kill-switch location, Prepass # and Love's RFID # (units columns).
   - One open maintenance note per standing problem: **needs kill switch**, **fire extinguisher missing / not secured**, and
     **binder documents missing**. The next inspection that finds the item fixed closes the note.
-  - A **return** inspection is compared with the last filed **assignment** inspection. Anything that was OK when the driver
+  - A **check in** is compared with the last filed **check out**. Anything that was OK when the driver
     took the truck and isn't now gets a note naming the driver: "check for a chargeback".
   - Cab / exterior / damage free text is copied onto the unit as a note.
 - Filed inspections are listed on the unit's Compliance tab.
