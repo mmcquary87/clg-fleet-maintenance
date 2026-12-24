@@ -2,7 +2,7 @@
 //
 // Deno Edge Function. Receives a base64-encoded receipt image/PDF, sends it
 // to the Claude API for structured extraction, and returns
-// {vendor, date, invoiceRef, unitNumberGuess, documentType, lineItems: [{category, description, cost}]}
+// {vendor, vendorDetails, date, invoiceRef, unitNumberGuess, documentType, lineItems: [{category, description, cost}]}
 // so the frontend can pre-fill a work order form for the user to review
 // (and recategorize/adjust line items) before saving. Never returns
 // anything that writes to the database directly — extraction only.
@@ -19,6 +19,11 @@
 // the same invoice) — the frontend needs each service split out with its
 // own category so the user can see exactly what will be logged and correct
 // any category before saving, rather than one bucket that hides the mix.
+//
+// vendorDetails (2026-12-24, repair shop database): the shop's name, street, city, state, zip, phone, email, website
+// and whether it's a mobile / road service, each null unless PRINTED on the document -- never guessed. `vendor` (name +
+// city in one string) stays for compatibility. The receipt pipeline and the backfill feed vendorDetails to
+// vendor_match_or_create(); this function itself still never writes anything.
 //
 // Requires the ANTHROPIC_API_KEY secret (Edge Functions -> Secrets).
 // Requires a valid Supabase auth JWT on every request (default verify_jwt
@@ -46,6 +51,28 @@ const EXTRACT_TOOL = {
     type: "object",
     properties: {
       vendor: { type: "string", description: "Vendor/shop name as printed on the invoice, including location if shown" },
+      vendorDetails: {
+        type: "object",
+        description:
+          "The repair shop / vendor that issued the document, from its letterhead or remit-to block. Every field is " +
+          "null unless it is actually printed on the document -- never infer or guess an address, phone or website.",
+        properties: {
+          name: { type: ["string", "null"], description: "Shop / business name only, without the city" },
+          street: { type: ["string", "null"], description: "Street address line (number and street, suite if any)" },
+          city: { type: ["string", "null"] },
+          state: { type: ["string", "null"], description: "Two-letter US state code" },
+          zip: { type: ["string", "null"], description: "5-digit ZIP" },
+          phone: { type: ["string", "null"], description: "The shop's main phone number" },
+          email: { type: ["string", "null"] },
+          website: { type: ["string", "null"] },
+          isMobileService: {
+            type: ["boolean", "null"],
+            description: "true if the document shows road service / mobile repair / service call at the truck's location; false if clearly an in-shop repair; null if unclear",
+          },
+        },
+        required: ["name", "street", "city", "state", "zip", "phone", "email", "website", "isMobileService"],
+        additionalProperties: false,
+      },
       date: { type: ["string", "null"], description: "Service or invoice date in YYYY-MM-DD format, or null if not legible" },
       invoiceRef: { type: ["string", "null"], description: "Invoice number or work order number printed on the document (not a PO number)" },
       unitNumberGuess: { type: ["string", "null"], description: "Truck/trailer unit number if visible on the document, else null" },
@@ -78,7 +105,7 @@ const EXTRACT_TOOL = {
         minItems: 1,
       },
     },
-    required: ["vendor", "date", "invoiceRef", "unitNumberGuess", "documentType", "lineItems"],
+    required: ["vendor", "vendorDetails", "date", "invoiceRef", "unitNumberGuess", "documentType", "lineItems"],
     additionalProperties: false,
   },
 } as const;
@@ -127,7 +154,8 @@ Deno.serve(async (req) => {
                 "Extract the structured fields via the extract_invoice tool. Fixed category list each line item must",
                 "choose from:", CATEGORIES.join(", ") + ".",
                 "If a field truly isn't present on the document, use null rather than guessing a specific value —",
-                "except lineItems fields, which are always required.",
+                "except lineItems fields, which are always required. In vendorDetails, fill a field only from text",
+                "printed on the document (letterhead, remit-to, footer); otherwise null.",
               ].join(" "),
             },
           ],

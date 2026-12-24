@@ -148,6 +148,23 @@ async function processAttachment(admin: ReturnType<typeof createClient>, receipt
     }
   }
 
+  // Repair shop database (2026-12-24): match the shop on the receipt to a vendor, or add it as a new shop pending review.
+  // Stored on the receipt as extracted.vendorMatch so the Receipt Inbox can preselect it. A failure here never blocks
+  // the receipt itself.
+  if (extracted && typeof extracted === "object") {
+    const ex = extracted as Record<string, unknown>;
+    try {
+      const { data: match, error: matchErr } = await admin.rpc("vendor_match_or_create", {
+        p_details: ex.vendorDetails ?? {}, p_raw: typeof ex.vendor === "string" ? ex.vendor : null,
+        p_vendor_id: null, p_seen_on: typeof ex.date === "string" ? ex.date : null, p_source: "receipt",
+      });
+      if (matchErr) console.error("email-intake: vendor match failed:", matchErr.message);
+      else ex.vendorMatch = match;
+    } catch (matchErr) {
+      console.error("email-intake: vendor match failed:", matchErr);
+    }
+  }
+
   const { error: updateErr } = await admin.from("inbound_receipts")
     .update({ storage_path: storagePath, file_name: fileName, extracted, extraction_error: extractionError })
     .eq("id", receiptId);
