@@ -17,7 +17,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const VALID_ROLES = ["dispatcher", "mechanic", "admin", "recruiter", "driver"];
+const VALID_ROLES = ["dispatcher", "mechanic", "maintenance", "admin", "recruiter", "driver"];
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
