@@ -9,7 +9,8 @@
 //   * Idempotent + resumable: every document gets a vendor_backfill_progress row; 'done' / 'skipped' rows are never read
 //     again, 'error' rows are retried on a later run.
 // mode "gps": for active shops still without any location, take a closed work order of theirs on a truck with Samsara,
-//   read the truck's GPS history over the repair dates and use where it sat still the longest (2 h minimum) as an
+//   read the truck's GPS history over the repair dates and use where it sat still the longest during shop hours (2 h minimum,
+//   7 AM-7 PM Eastern, never the spot it was parked at both ends of the window) as an
 //   approximate shop location (location_source 'gps_inferred', geocode_quality 'street', per the spec). Never used when
 //   the shop has an address.
 // mode "dupes": run duplicate detection (vendor_find_duplicates) once the documents are done.
@@ -207,13 +208,21 @@ async function runGps(admin: Admin, limit: number, progress: Function, bump: Fun
         after = j.pagination.endCursor;
       }
       pts.sort((a, b) => a.t - b.t);
-      // dwell per ~100 m cell while stopped
+      // Dwell per ~100 m cell while stopped -- shop hours only (7 AM-7 PM Eastern), so an overnight park doesn't win, and
+      // never the spot where the truck sat at both the start and the end of the window (its yard / parking spot).
+      const cellOf = (q: { lat: number; lng: number }) => `${q.lat.toFixed(3)},${q.lng.toFixed(3)}`;
+      const firstStop = pts.find((q) => q.speed <= 2), lastStop = [...pts].reverse().find((q) => q.speed <= 2);
+      const parkCell = firstStop && lastStop && cellOf(firstStop) === cellOf(lastStop) ? cellOf(firstStop) : null;
+      const etHour = (t: number) => Number(new Date(t).toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", hour12: false })) % 24;
       const cells = new Map<string, { ms: number; lat: number; lng: number; n: number; addr?: string }>();
       for (let i = 0; i < pts.length - 1; i++) {
         const p = pts[i];
         if (p.speed > 2) continue;
+        const h = etHour(p.t);
+        if (h < 7 || h >= 19) continue;
+        if (cellOf(p) === parkCell) continue;
         const dt = Math.min(pts[i + 1].t - p.t, 3 * 3600e3);
-        const k = `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`;
+        const k = cellOf(p);
         const c = cells.get(k) ?? { ms: 0, lat: 0, lng: 0, n: 0 };
         c.ms += dt; c.lat += p.lat; c.lng += p.lng; c.n++; c.addr = c.addr ?? p.addr;
         cells.set(k, c);
