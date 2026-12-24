@@ -56,6 +56,8 @@ traditionally-hosted server/API layer.
   known gaps in OS with design suggestions.
 - `COMPANY_BRAIN.md` — the Company Brain leadership page (nav: Company Brain): what's built, assumptions, access model;
   spec in `docs/COMPANY_BRAIN_SPEC.md`. Owner-only in v1; read-only.
+- `SHOP_DATABASE.md` — repair shop database (vendors as shops: addresses from receipts, geocoding, review queues,
+  capabilities) and the breakdown "Find a shop" recommendations; flags and open decisions.
 - `RECRUITING.md` — the Owner-Operator Recruiting subsystem's handover doc
   (program terms, lead segments, data model, build order, guardrails). Being
   built module-by-module per its own section 7; check it before assuming

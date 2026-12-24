@@ -18,6 +18,7 @@ import { PAYMENT_METHODS } from "../../lib/paymentMethods";
 import FileDropzone from "../shared/FileDropzone";
 import ChargebackDriverPicker from "../shared/ChargebackDriverPicker";
 import WorkOrderDocumentsPanel from "./WorkOrderDocumentsPanel";
+import FindShopPanel from "../shared/FindShopPanel";
 import MidTripInspectionPanel from "./MidTripInspectionPanel";
 import AnnualInspectionPanel from "./AnnualInspectionPanel";
 
@@ -180,6 +181,7 @@ function emptyDetailsForm() {
 
 export default function WorkOrderDetailModal({ workOrderId, onClose, onChanged, initialCloseFromReceipt, onReceiptFinalized }) {
   const { order, loading, error, reload } = useWorkOrder(workOrderId);
+  const [findingShop, setFindingShop] = useState(false);
   const { vendors } = useVendors();
   const { session } = useAuth();
   const { canVoidWorkOrders, canDeleteWorkOrders } = useProfile(session?.user?.id);
@@ -915,6 +917,9 @@ export default function WorkOrderDetailModal({ workOrderId, onClose, onChanged, 
                     <Button size="sm" variant="outline" iconLeft={<Pencil size={12} />} onClick={openDetailsForm} disabled={statusBusy}>
                       Edit details
                     </Button>
+                    {order.status !== "Closed" && order.unit?.id && (
+                      <Button size="sm" variant="outline" onClick={() => setFindingShop((v) => !v)}>Find a shop</Button>
+                    )}
                     <Button size="sm" variant="outline" iconLeft={<Plus size={12} />} onClick={openAddInvoiceForm} disabled={statusBusy}>
                       Add another invoice
                     </Button>
@@ -995,6 +1000,11 @@ export default function WorkOrderDetailModal({ workOrderId, onClose, onChanged, 
             </div>
 
             <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 20 }}>
+              {findingShop && order.unit?.id && (
+                <FindShopPanel unit={order.unit} workOrderId={order.id} defaultCategory={order.category}
+                  defaultCanMove={order.severity === "Unit down" ? false : undefined}
+                  onClose={() => setFindingShop(false)} onChosen={() => reload()} />
+              )}
               {order.voided && (
                 <Alert tone="critical" title="This work order is voided">
                   It's excluded from spend, cost/mile, and board tracking everywhere in the app.

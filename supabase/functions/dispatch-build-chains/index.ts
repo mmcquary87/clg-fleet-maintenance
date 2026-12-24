@@ -27,6 +27,10 @@
 // of a watched market that is short on trucks that day (Dispatch -> Pressure), or with at least `planning.strong_market_min_loads`
 // open loads picking up within that radius in the next 24 h -- the "done for the day" cutoff drops to
 // `planning.min_drive_hours_strong_market` (1 h): keep looking for freight while there is any real time left.
+// Early-ship asks (2026-12-17): whenever a driver with hours would sit for a later pickup -- their own next planned load, or
+// the nearest open (unassigned) reload -- the run drafts a Next moves task asking that load's customer whether it can ship
+// earlier, from when the driver could be there. Draft only (nothing is sent); one open task per load (dedupe early:<load>);
+// an open ask that a later run no longer needs is closed. Crossville appointments are never asked to move.
 // Drivers are chained in rank order (Flex first); the first driver to take a load keeps it (the skill's
 // "next-best option" conflict rule is not implemented yet).
 //
@@ -155,6 +159,20 @@ Deno.serve(async (req) => {
     const acceptedDrivers = new Set((acceptedProps ?? []).map((p: any) => p.driver_id).filter(Boolean));
     const acceptedIds = (acceptedProps ?? []).map((p: any) => p.id);
     const proposals: any[] = [];
+    const earlyAsks = new Map<string, any>(); // load_number -> { load, driver, readyAt, plannedAt }
+    // A shipper won't load in the middle of the night: a ready time between 8 PM and 6 AM ET is moved to 6 AM.
+    const shipperReady = (ms: number) => {
+      const h = etHour(ms);
+      if (h >= 6 && h < 20) return ms;
+      const toSix = ((6 - h + 24) % 24) * HOUR - (ms % HOUR); // to the next 6:00 ET (whole-hour zones)
+      return ms + toSix;
+    };
+    const askEarly = (load: any, driverName: string, readyAt0: number, plannedAt: number) => {
+      const readyAt = shipperReady(readyAt0);
+      if (!load || load.is_caplog || /crossville/i.test(String(load.pickup_city ?? "")) || plannedAt - readyAt < 2 * HOUR) return;
+      const had = earlyAsks.get(load.load_number);
+      if (!had || readyAt < had.readyAt) earlyAsks.set(load.load_number, { load, driverName, readyAt, plannedAt }); // earliest driver wins
+    };
     const taken0 = new Set<string>();
     if (acceptedIds.length) {
       const { data: acceptedLegs } = await admin.from("chain_proposal_legs").select("load_number").in("proposal_id", acceptedIds);
@@ -234,6 +252,7 @@ Deno.serve(async (req) => {
               why: `fills a ${Math.round(waitH)}h wait before planned load ${firstOwn.load_number} (pickup ${etLabel(oBegin)}) · back with ${Math.round(bestFill.dhBack)} mi deadhead · ${Math.round(bestFill.dh)} mi deadhead`,
             };
           } else {
+            askEarly(firstOwn, d.driver_name, t + (dhOwn / speed) * HOUR, oBegin);
             waitNote = `Idle ~${Math.round(waitH)}h at ${emptyPoint} before planned load ${firstOwn.load_number} (pickup ${etLabel(oBegin)}) with ${Math.round(driveToday * 10) / 10}h drive left that day -- source a load that gets back in time. `;
           }
         }
@@ -285,7 +304,7 @@ Deno.serve(async (req) => {
           const limitedToday = driveToday < cutoff || shiftToday < cutoff;
           const maxWait = limitedToday ? resetH + maxIdle : maxIdle;
           if (idleH > maxWait) {
-            if (!skippedLater || start < skippedLater.start) skippedLater = { start, load: c.load_number, city: c.pickup_city, st: c.pickup_state, idleH };
+            if (!skippedLater || start < skippedLater.start) skippedLater = { start, load: c.load_number, city: c.pickup_city, st: c.pickup_state, idleH, c, arrive, mineOrOpen: !c.driver_id || c.driver_id === d.driver_id };
             continue;
           }
           const deliverAt = start + (loaded / speed) * HOUR;
@@ -355,6 +374,7 @@ Deno.serve(async (req) => {
         : "";
       const gapLane = (waitNote + tailGap).trim() || null;
       if (skippedLater && wall === "No more fitting loads") wall = "Would idle -- source a load";
+      if (skippedLater && skippedLater.mineOrOpen && driveToday >= endCutoff && shiftToday >= endCutoff) askEarly(skippedLater.c, d.driver_name, skippedLater.arrive, skippedLater.start);
       proposals.push({
         p: {
           driver_id: d.driver_id, driver_name: d.driver_name, tier: d.tier, empty_point: d.empty_point, empty_time: d.empty_time,
@@ -385,7 +405,41 @@ Deno.serve(async (req) => {
         if (legErr) throw legErr;
       }
     }
-    return json({ runId: run.id, driversChained: proposals.filter((x) => x.legs.length > 0).length, loadsUsed, gapLanes, candidateLoads: loads.length, includeCapLog, capLogCandidates: loads.filter((l: any) => l.is_caplog).length, capLogLegs: proposals.reduce((n, x) => n + x.legs.filter((l: any) => l.is_connector).length, 0) });
+    // ---- early-ship asks -> Next moves (drafts for a person to send)
+    let asksOpened = 0, asksClosed = 0;
+    const asks = [...earlyAsks.values()];
+    // Existing asks for these loads: refresh one that is still open; never reopen one a person already sent or dismissed.
+    const { data: prior } = asks.length
+      ? await admin.from("next_moves").select("id, dedupe_key, status").in("dedupe_key", asks.map((a) => `early:${a.load.load_number}`))
+      : { data: [] as any[] };
+    const priorBy = new Map((prior ?? []).map((m: any) => [m.dedupe_key, m]));
+    for (const a of asks) {
+      const L = a.load;
+      const key = `early:${L.load_number}`;
+      const was: any = priorBy.get(key);
+      if (was && was.status !== "open") continue;
+      const where = `${L.pickup_city ?? "?"}, ${L.pickup_state ?? ""}`.trim();
+      const fields = {
+        title: `Ask ${L.customer_name ?? "the customer"} if load ${L.load_number} can ship early`,
+        why: `${a.driverName} can be at ${where} around ${etLabel(a.readyAt)} but the pickup is ${etLabel(a.plannedAt)} -- ${Math.round((a.plannedAt - a.readyAt) / HOUR)}h the truck would otherwise sit.`,
+        subject: `Load ${L.load_number} -- can it ship early?`,
+        body: `Hi ${L.customer_name ?? "team"},\n\nWe'll have a driver near ${where} from about ${etLabel(a.readyAt)} ET. Load ${L.load_number} is scheduled to pick up ${etLabel(a.plannedAt)} ET -- is there any chance it could ship earlier, any time after ${etLabel(a.readyAt)}? It would let us get it moving sooner and keep our truck from sitting.\n\nThanks for checking!`,
+        related_driver: a.driverName, related_customer: L.customer_name ?? null, updated_by: "chains", updated_at: new Date().toISOString(),
+      };
+      const { error } = was
+        ? await admin.from("next_moves").update(fields).eq("id", was.id)
+        : await admin.from("next_moves").insert({ ...fields, dedupe_key: key, kind: "customer_update", audience: "customer", channel: "email", source: "rule", priority: 2, recipient_name: L.customer_name ?? null, status: "open" });
+      if (error) throw error;
+      if (!was) asksOpened++;
+    }
+    // Open asks this run no longer needs (driver chained, load moved or picked up) are closed.
+    const { data: openAsks } = await admin.from("next_moves").select("id, dedupe_key").like("dedupe_key", "early:%").eq("status", "open");
+    const stale = (openAsks ?? []).filter((m: any) => !earlyAsks.has(m.dedupe_key.slice(6))).map((m: any) => m.id);
+    if (stale.length) {
+      await admin.from("next_moves").update({ status: "done", closed_note: "No longer needed (latest chains run)", updated_by: "chains", updated_at: new Date().toISOString() }).in("id", stale);
+      asksClosed = stale.length;
+    }
+    return json({ earlyShipAsksNew: asksOpened, earlyShipAsksOpen: asks.length, earlyShipAsksClosed: asksClosed, runId: run.id, driversChained: proposals.filter((x) => x.legs.length > 0).length, loadsUsed, gapLanes, candidateLoads: loads.length, includeCapLog, capLogCandidates: loads.filter((l: any) => l.is_caplog).length, capLogLegs: proposals.reduce((n, x) => n + x.legs.filter((l: any) => l.is_connector).length, 0) });
   } catch (err) {
     const message = err instanceof Error ? err.message : (err && typeof err === "object" && "message" in err) ? String((err as { message: unknown }).message) : JSON.stringify(err);
     return json({ error: message }, 500);

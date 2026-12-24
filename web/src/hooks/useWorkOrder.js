@@ -9,7 +9,7 @@ const FULL_SELECT = `
   alvys_maintenance_id, mid_trip_inspection_id, annual_inspection_id, created_at, updated_at, is_chargeback, chargeback_driver_name, chargeback_deducted_at,
   voided, voided_at, voided_reason, labor_hours, is_estimate, estimated_cost,
   payment_status, payment_method, payment_reference, paid_at, exported_to_intacct_at,
-  unit:units(id, number, type, vin, driver_name, current_location, odometer),
+  unit:units(id, number, type, vin, driver_name, current_location, odometer, can_move_load),
   vendor:vendors(id, name, contact_name, contact_email),
   parts:work_order_parts(id, part_name, quantity, unit_cost, category, created_at),
   lineItems:work_order_line_items(id, category, description, cost, is_chargeback, chargeback_driver_name, chargeback_driver_id, created_at)

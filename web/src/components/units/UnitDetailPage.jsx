@@ -13,6 +13,9 @@ import UnitCheckinsPanel from "./UnitCheckinsPanel";
 import UnitInspectionsPanel from "./UnitInspectionsPanel";
 import UnitInventoryPanel from "./UnitInventoryPanel";
 import UnitDevicesCard from "./UnitDevicesCard";
+import TractorInspectionForm from "../mechanic/TractorInspectionForm";
+import FindShopPanel from "../shared/FindShopPanel";
+import { inspectionFiledMessage } from "../../lib/tractorInspectionItems";
 
 const OWNERSHIP_LABEL = { owned: "CLG-owned", penske_lease: "Penske lease", hale_lease: "Hale lease" };
 const OWNERSHIP_TONE = { owned: "neutral", penske_lease: "brand", hale_lease: "brand" };
@@ -198,8 +201,12 @@ function IssueCard({ unit, onSave, saving }) {
 // including driver check-in/check-out. Shares its section content with
 // UnitDrawer via unitDetailShared.jsx rather than duplicating it.
 export default function UnitDetailPage({ unitId, onBack, canViewAssetLifecycle }) {
-  const { unit, orders, openDefects, recentFaults, trip, hos, maintenanceDue, loading, error, updateSchedule, setIdentity, decodeVin } = useUnitDetail(unitId);
+  const { unit, orders, openDefects, recentFaults, trip, hos, maintenanceDue, loading, error, reload, updateSchedule, setIdentity, decodeVin } = useUnitDetail(unitId);
   const [tab, setTab] = useState("overview");
+  const [inspecting, setInspecting] = useState(null); // null | "assignment" (check out) | "return" (check in)
+  const [findingShop, setFindingShop] = useState(false);
+  const [filedNotice, setFiledNotice] = useState(null);
+  const [inspectionsKey, setInspectionsKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
 
@@ -225,6 +232,23 @@ export default function UnitDetailPage({ unitId, onBack, canViewAssetLifecycle }
     );
   }
 
+  if (inspecting) {
+    return (
+      <TractorInspectionForm
+        initialUnitNumber={unit.number}
+        inspectionType={inspecting}
+        backLabel={`Back to unit ${unit.number}`}
+        onCancel={() => setInspecting(null)}
+        onFiled={(id, raisedCount, extra) => {
+          setInspecting(null);
+          setFiledNotice(inspectionFiledMessage(raisedCount, extra));
+          setInspectionsKey((k) => k + 1);
+          reload?.();
+        }}
+      />
+    );
+  }
+
   const ytdSpend = orders
     .filter((o) => o.date_closed && new Date(o.date_closed).getFullYear() === new Date().getFullYear())
     .reduce((s, o) => s + Number(o.cost || 0), 0);
@@ -234,6 +258,8 @@ export default function UnitDetailPage({ unitId, onBack, canViewAssetLifecycle }
       <button onClick={onBack} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", cursor: "pointer", color: "var(--clg-royal)", marginBottom: 16, fontSize: 13 }}>
         <ArrowLeft size={14} /> Back to Units
       </button>
+
+      {filedNotice && <Alert tone="success" title={filedNotice} style={{ marginBottom: 14 }} onDismiss={() => setFiledNotice(null)} />}
 
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4, flexWrap: "wrap" }}>
         <h2 style={{ fontSize: "var(--clg-size-h4)", fontWeight: 700, color: "var(--clg-navy)", margin: 0 }}>Unit {unit.number}</h2>
@@ -256,7 +282,28 @@ export default function UnitDetailPage({ unitId, onBack, canViewAssetLifecycle }
             {unit.owner_operator_assigned ? "O/O assigned" : "+ Mark O/O"}
           </button>
         )}
+        <span style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Button size="sm" variant="outline" onClick={() => setFindingShop((v) => !v)}>Find a shop</Button>
+          {unit.type === "Truck" && (
+            <>
+              <Button size="sm" variant="secondary" onClick={() => setInspecting("assignment")}>Truck check out</Button>
+              <Button size="sm" variant="secondary" onClick={() => setInspecting("return")}>Truck check in</Button>
+            </>
+          )}
+        </span>
       </div>
+      {findingShop && (
+        <div style={{ marginTop: 10 }}>
+          <FindShopPanel unit={unit} onClose={() => setFindingShop(false)} onChosen={() => reload?.()} />
+        </div>
+      )}
+      {(unit.kill_switch_location || unit.prepass_number || unit.loves_rfid_number) && (
+        <div style={{ fontSize: 12.5, color: "var(--clg-text-body)", marginBottom: 6 }}>
+          {[unit.kill_switch_location && `Kill switch: ${unit.kill_switch_location}`,
+            unit.prepass_number && `Prepass ${unit.prepass_number}`,
+            unit.loves_rfid_number && `Love's RFID ${unit.loves_rfid_number}`].filter(Boolean).join(" · ")}
+        </div>
+      )}
       <div style={{ fontSize: 12.5, color: "var(--clg-text-muted)", marginBottom: 18 }}>
         {[unit.type, unit.year && unit.make && unit.model ? `${unit.year} ${unit.make} ${unit.model}` : null, unit.vin]
           .filter(Boolean).join(" · ")}
@@ -375,7 +422,7 @@ export default function UnitDetailPage({ unitId, onBack, canViewAssetLifecycle }
       {tab === "compliance" && (
         <div>
           <Section title="Filed inspections">
-            <UnitInspectionsPanel unitId={unitId} unitNumber={unit.number} />
+            <UnitInspectionsPanel key={inspectionsKey} unitId={unitId} unitNumber={unit.number} />
           </Section>
           <Section title="Open DVIR defects & recent fault codes">
             {openDefects.length === 0 && recentFaults.length === 0 ? (

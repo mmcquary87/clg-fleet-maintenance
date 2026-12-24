@@ -32,6 +32,6 @@ export function useProfile(userId) {
     // role === 'mechanic' keeps automatic access (unchanged) -- the new
     // flag is additive, granting it to any other role too, same as
     // can_edit_roster/can_void_work_orders already work.
-    canUseMechanicQueue: isAdmin || profile?.role === "mechanic" || !!profile?.can_use_mechanic_queue,
+    canUseMechanicQueue: isAdmin || profile?.role === "mechanic" || profile?.role === "maintenance" || !!profile?.can_use_mechanic_queue,
   };
 }

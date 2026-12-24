@@ -8,7 +8,8 @@ import { useIsMobile } from "../../hooks/useIsMobile";
 import DateRangeFilter from "../DateRangeFilter";
 import VendorForm from "./VendorForm";
 import VendorDetail from "./VendorDetail";
-import DuplicateVendorsPanel from "./DuplicateVendorsPanel";
+import ShopReviewPanel from "./ShopReviewPanel";
+import RecoSettingsPanel from "./RecoSettingsPanel";
 import { downloadCsv } from "../../lib/exportCsv";
 
 function fmtMoney(n) {
@@ -58,6 +59,8 @@ function VendorCard({ vendor, activity, spendRow, onEdit, onOpen, isMobile }) {
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, paddingRight: 24, flexWrap: "wrap" }}>
         <span style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
           <span style={{ fontFamily: "var(--clg-font-heading)", fontWeight: 700, fontSize: 18, color: "var(--clg-navy)" }}>{vendor.name}</span>
+          {vendor.status === "pending_review" && <Badge tone="accent">Needs review</Badge>}
+          {vendor.status === "do_not_use" && <Badge tone="critical" title={vendor.do_not_use_reason || ""}>Do not use</Badge>}
           {vendor.specialty_category && <Badge tone="neutral">{vendor.specialty_category}</Badge>}
         </span>
         {owed && <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--clg-scarlet)", letterSpacing: "0.02em" }}>Owes an estimate</span>}
@@ -99,7 +102,7 @@ function VendorCard({ vendor, activity, spendRow, onEdit, onOpen, isMobile }) {
   );
 }
 
-export default function VendorsView({ isAdmin, onGoToWorkOrders }) {
+export default function VendorsView({ isAdmin, canApproveShops, myName, onGoToWorkOrders }) {
   const { vendors, loading, error, reload } = useVendors();
   const { byVendorId, loading: activityLoading } = useVendorActivity();
   const [range, setRange] = useState(undefined); // undefined until the date filter reports its starting preset (YTD)
@@ -206,7 +209,10 @@ export default function VendorsView({ isAdmin, onGoToWorkOrders }) {
         </div>
       )}
 
-      {isAdmin && <DuplicateVendorsPanel onMerged={() => { reload(); reloadSpend(); }} />}
+      {(isAdmin || canApproveShops) && (
+        <ShopReviewPanel myName={myName} onChanged={() => { reload(); reloadSpend(); }} onEdit={(v) => { setEditing(v); setShowForm(false); }} />
+      )}
+      {isAdmin && <RecoSettingsPanel />}
 
       {loading || activityLoading || spendLoading || range === undefined ? (
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "40px 0", justifyContent: "center", color: "var(--clg-cool)" }}>

@@ -17,6 +17,7 @@ import SystemHealthPanel from "./SystemHealthPanel";
 const ROLES = [
   { value: "dispatcher", label: "Dispatcher", description: "Day-to-day fleet ops — Board, Tracking, Work Orders, Spend. No Settings access." },
   { value: "mechanic", label: "Mechanic", description: "Shop-floor view (Mechanic queue) for logging repairs. Financial/valuation pages (Insurance, Asset Lifecycle, driver compliance) are hidden." },
+  { value: "maintenance", label: "Maintenance", description: "Equipment / shop team — the Dispatcher pages plus the Mechanic queue, and the right to approve new repair shops, mark shops do-not-use and merge duplicate shops." },
   { value: "admin", label: "Admin", description: "Everything a Dispatcher can see, plus Settings, user management, and void rights on work orders." },
   { value: "recruiter", label: "Recruiter", description: "Owner-Operator Recruiting only — sees a placeholder for now until the recruiter dashboard is built. No fleet maintenance access." },
   { value: "driver", label: "Driver", description: "Self-service only — can request home-time/time off and see their own requests. Must be linked to a real driver record below." },
