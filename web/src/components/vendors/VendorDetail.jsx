@@ -3,6 +3,7 @@ import { ArrowLeft, Download, Loader2, Paperclip, Search } from "lucide-react";
 import { Alert, Badge, Button, Input, Page } from "../../ds";
 import DateRangeFilter from "../DateRangeFilter";
 import WorkOrderDetailModal from "../workorders/WorkOrderDetailModal";
+import ShopProfileCard from "./ShopProfileCard";
 import { useVendorInvoices } from "../../hooks/useVendorInvoices";
 import { downloadCsv } from "../../lib/exportCsv";
 
@@ -52,7 +53,7 @@ export default function VendorDetail({ vendor, onBack, onGoToWorkOrders }) {
     { label: "Amount", value: (r) => r.cost }, { label: "PO", value: (r) => r.po_number }, { label: "Payment", value: (r) => r.payment_status },
   ]);
 
-  const contact = [vendor.contact_name, vendor.phone || vendor.contact, vendor.contact_email, vendor.address].filter(Boolean).join(" · ");
+  const contact = [vendor.contact_name, vendor.contact_email].filter(Boolean).join(" · ");
 
   return (
     <Page maxWidth={1100}>
@@ -64,6 +65,7 @@ export default function VendorDetail({ vendor, onBack, onGoToWorkOrders }) {
         {vendor.specialty_category && <Badge tone="neutral">{vendor.specialty_category}</Badge>}
       </div>
       {contact && <div style={{ fontSize: 12.5, color: "var(--clg-text-muted)", marginTop: 4 }}>{contact}</div>}
+      {!isNone && <ShopProfileCard vendorId={vendor.id} />}
       {isNone && <div style={{ fontSize: 12.5, color: "var(--clg-text-muted)", marginTop: 4 }}>Work orders where no vendor was recorded (mostly Alvys maintenance records with no repair shop). Open one to set its vendor.</div>}
 
       <div style={{ margin: "14px 0" }}><DateRangeFilter onChange={setRange} defaultPresetId="ytd" /></div>

@@ -134,6 +134,7 @@ async function runDocs(admin: Admin, limit: number, progress: Function, bump: Fu
       const ext = String(it.file).toLowerCase().split(".").pop() ?? "";
       const mediaType = MEDIA[ext] ?? "application/pdf";
       const { data: blob, error: dlErr } = await admin.storage.from("invoices").download(it.path);
+      if (dlErr && /not found/i.test(dlErr.message ?? "")) { await progress(it.source, it.id, "skipped", { note: "file missing from storage" }); return; }
       if (dlErr || !blob) throw new Error(`download: ${dlErr?.message ?? "no file"}`);
       const bytes = new Uint8Array(await blob.arrayBuffer());
       if (bytes.length > 15 * 1024 * 1024) { await progress(it.source, it.id, "skipped", { note: "file over 15 MB" }); return; }

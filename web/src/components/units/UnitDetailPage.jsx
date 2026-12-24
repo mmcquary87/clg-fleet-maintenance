@@ -14,6 +14,7 @@ import UnitInspectionsPanel from "./UnitInspectionsPanel";
 import UnitInventoryPanel from "./UnitInventoryPanel";
 import UnitDevicesCard from "./UnitDevicesCard";
 import TractorInspectionForm from "../mechanic/TractorInspectionForm";
+import FindShopPanel from "../shared/FindShopPanel";
 import { inspectionFiledMessage } from "../../lib/tractorInspectionItems";
 
 const OWNERSHIP_LABEL = { owned: "CLG-owned", penske_lease: "Penske lease", hale_lease: "Hale lease" };
@@ -203,6 +204,7 @@ export default function UnitDetailPage({ unitId, onBack, canViewAssetLifecycle }
   const { unit, orders, openDefects, recentFaults, trip, hos, maintenanceDue, loading, error, reload, updateSchedule, setIdentity, decodeVin } = useUnitDetail(unitId);
   const [tab, setTab] = useState("overview");
   const [inspecting, setInspecting] = useState(false);
+  const [findingShop, setFindingShop] = useState(false);
   const [filedNotice, setFiledNotice] = useState(null);
   const [inspectionsKey, setInspectionsKey] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -279,12 +281,20 @@ export default function UnitDetailPage({ unitId, onBack, canViewAssetLifecycle }
             {unit.owner_operator_assigned ? "O/O assigned" : "+ Mark O/O"}
           </button>
         )}
-        {unit.type === "Truck" && (
-          <Button size="sm" variant="secondary" onClick={() => setInspecting(true)} style={{ marginLeft: "auto" }}>
-            Assignment / return inspection
-          </Button>
-        )}
+        <span style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Button size="sm" variant="outline" onClick={() => setFindingShop((v) => !v)}>Find a shop</Button>
+          {unit.type === "Truck" && (
+            <Button size="sm" variant="secondary" onClick={() => setInspecting(true)}>
+              Assignment / return inspection
+            </Button>
+          )}
+        </span>
       </div>
+      {findingShop && (
+        <div style={{ marginTop: 10 }}>
+          <FindShopPanel unit={unit} onClose={() => setFindingShop(false)} onChosen={() => reload?.()} />
+        </div>
+      )}
       {(unit.kill_switch_location || unit.prepass_number || unit.loves_rfid_number) && (
         <div style={{ fontSize: 12.5, color: "var(--clg-text-body)", marginBottom: 6 }}>
           {[unit.kill_switch_location && `Kill switch: ${unit.kill_switch_location}`,

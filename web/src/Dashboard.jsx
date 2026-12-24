@@ -263,7 +263,7 @@ export default function Dashboard({ session }) {
           )}
           {effectiveTab === "operations" && <OperationsView />}
           {effectiveTab === "units" && <UnitsView canViewAssetLifecycle={profile?.role !== "mechanic"} />}
-          {effectiveTab === "vendors" && <VendorsView isAdmin={isAdmin} onGoToWorkOrders={(vendorId) => goToWorkOrders(null, vendorId)} />}
+          {effectiveTab === "vendors" && <VendorsView isAdmin={isAdmin} canApproveShops={profile?.role === "maintenance"} myName={profile?.full_name?.trim() || session.user.email} onGoToWorkOrders={(vendorId) => goToWorkOrders(null, vendorId)} />}
           {effectiveTab === "insurance" && !isMechanic && <InsuranceView onGoToUnits={() => setTab("units")} />}
           {effectiveTab === "inspections" && <InspectionsView onGoToWorkOrders={goToWorkOrders} onGoToUnits={() => setTab("units")} />}
           {effectiveTab === "roster" && <RosterView session={session} />}
