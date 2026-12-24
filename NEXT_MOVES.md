@@ -127,3 +127,21 @@ names a repair shop (never replaces a set vendor).
 in OS; the author or an admin can mark them done. Some Alvys screens show notes the API doesn't return (3313's "needs kill
 switch" is not in its API Notes list), so those are added in OS. Units also has a Next PM filter (overdue / within 1,000-10,000
 mi / within 14-30 days / no PM data), a "next PM soonest" sort, and Export CSV of the rows on screen.
+
+## Assigned tractor inspection follow-up (Units → a unit → "Assignment / return inspection")
+
+The paper "CLG Transportation Assigned Tractor Inspection" form is the digital form in `TractorInspectionForm` (also in the
+Mechanic queue). It now opens from a unit's page, prefilled with the truck's driver, odometer, plate, kill-switch location,
+Prepass and Love's RFID. Filing it:
+
+- Raises a work order for each No / Needs attention item, skipping one already open on the truck from an earlier inspection.
+- Runs `tractor_inspection_followups()`:
+  - The truck keeps its kill-switch location, Prepass # and Love's RFID # (units columns).
+  - One open maintenance note per standing problem: **needs kill switch**, **fire extinguisher missing / not secured**, and
+    **binder documents missing**. The next inspection that finds the item fixed closes the note.
+  - A **return** inspection is compared with the last filed **assignment** inspection. Anything that was OK when the driver
+    took the truck and isn't now gets a note naming the driver: "check for a chargeback".
+  - Cab / exterior / damage free text is copied onto the unit as a note.
+- Filed inspections are listed on the unit's Compliance tab.
+
+Nothing is sent to anyone; the notes and work orders are for the equipment team.
