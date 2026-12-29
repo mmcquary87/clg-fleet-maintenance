@@ -36,6 +36,7 @@ const NAV_GROUPS = [
       { id: "units", label: "Units", Icon: Truck },
       { id: "devices", label: "Devices", Icon: Cpu },
       { id: "vendors", label: "Vendors", Icon: Briefcase },
+      { id: "findShop", label: "Find a shop", Icon: Wrench },
       { id: "insurance", label: "Insurance", Icon: Shield },
       { id: "inspections", label: "Inspections", Icon: ClipboardCheck },
     ],

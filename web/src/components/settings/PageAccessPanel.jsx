@@ -9,7 +9,7 @@ import { usePageAccessAdmin } from "../../hooks/usePageAccess";
 const GROUPS = [
   ["Overview", [["board", "Board"], ["tracking", "Tracking"], ["reloads", "Reloads"], ["operations", "Operations"]]],
   ["Work", [["workorders", "Work orders"], ["receiptInbox", "Receipt inbox"], ["intake", "New work order"]]],
-  ["Fleet", [["spend", "Spend"], ["units", "Units"], ["devices", "Devices"], ["vendors", "Vendors"], ["insurance", "Insurance (also blocked in the database)"], ["inspections", "Inspections"]]],
+  ["Fleet", [["spend", "Spend"], ["units", "Units"], ["devices", "Devices"], ["vendors", "Vendors"], ["findShop", "Find a shop"], ["insurance", "Insurance (also blocked in the database)"], ["inspections", "Inspections"]]],
   ["Drivers", [["roster", "Drivers"], ["hometime", "Home time"], ["driverSafety", "Safety Scorecard"], ["accountability", "Accountability"], ["coaching", "Coaching (also blocked in the database)"], ["payrollAudit", "Empty-mile audit (payroll; also blocked in the database)"]]],
   ["Planning & dispatch", [["planning", "Recommendations"], ["dispatch", "Dispatch screens and Next moves (also blocked in the database)"]]],
   ["Shop & recruiting", [["mechanic", "Mechanic queue"], ["recruiting", "Recruiting"]]],

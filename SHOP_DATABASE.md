@@ -64,6 +64,18 @@ It also follows these rules:
 **Vendor page:** a shop card with the address (map link), tap-to-call phone, badges, capabilities table and receipt
 aliases. The vendor form has street / city / state / ZIP, website, and the mobile and 24/7 flags.
 
+**Find a shop page** (Fleet → Find a shop, page key `findShop`, on by default for admin / maintenance / mechanic /
+dispatcher / operations / safety): asks the breakdown questions in order:
+
+1. **Where is the breakdown?** Address, town, highway exit or truck stop, or a pasted map pin. Leave it blank to use the
+   truck's GPS.
+2. **Unit number.**
+3. **What's the problem?** A plain-language list, plus whether the truck can move.
+
+Typed locations go through `geocode-place`: a pasted pin is used as typed, and a street address goes to the US Census
+geocoder. Towns, exits and truck stops go to OpenStreetMap from the dispatcher's browser, because the free OpenStreetMap
+services return 403 to Supabase's servers. Mile markers usually can't be found, so use the nearest exit or town, or a pin.
+
 **Find a shop** (Unit page and open work orders):
 
 - `breakdown_recommend()` ranks active shops with coordinates within 50 mi, widening to 100 mi when there are fewer
@@ -99,6 +111,20 @@ approver role, stale-location minutes. Every value is still **Default** (spec PE
   positions. It's only 10% of the score.
 - **Some invoices print a corporate remit-to address** (e.g. a tire maker's HQ). Use the review queue or the vendor
   form to correct them; an edit is never overwritten.
+
+## Backfill result (Dec 24)
+
+- **Documents:** 52 receipts and 272 work order documents read; 557 skipped (the shop already had its address, voided,
+  or no shop name).
+- **Shops:** 153 of 218 now have a street address (was 1), 152 have a phone, and 131 are on the map. 15 new shops were
+  found and are pending review.
+- **Duplicates:** 76 possible pairs are in the review queue.
+- **GPS fallback:** it placed 10 shops, but spot checks showed several wrong. One was a shop named "Milan, Mi", and two
+  were generic "loves" records both put at the same Jacksonville stop. All 10 were moved to **pending review**, with a
+  note on each to check the location first.
+- **Samsara errors:** 10 shops got a Samsara 400 error on the GPS history request. They have no location yet.
+- **City-only shops:** 3 shops have only a city. The server-side city geocoder is blocked (see above), so they aren't on
+  the map until someone adds the street.
 
 ## Open decisions (owner: Michael)
 

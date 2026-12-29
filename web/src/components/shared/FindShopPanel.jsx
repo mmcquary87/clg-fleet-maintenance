@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Loader2, MapPin, Phone, X } from "lucide-react";
 import { Alert, Badge, Button, Field, Input, Select } from "../../ds";
 import { CATEGORIES } from "../../lib/categories";
@@ -20,10 +20,10 @@ function ago(iso) {
   return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
 }
 
-export default function FindShopPanel({ unit, workOrderId = null, defaultCategory = "General Repair", defaultCanMove, onClose, onChosen }) {
+export default function FindShopPanel({ unit, workOrderId = null, defaultCategory = "General Repair", defaultCanMove, onClose, onChosen, initialLocation = "", locationLabel = null, autoRun = false }) {
   const [category, setCategory] = useState(CATEGORIES.includes(defaultCategory) ? defaultCategory : "General Repair");
   const [canMove, setCanMove] = useState(defaultCanMove ?? unit?.can_move_load ?? true);
-  const [manual, setManual] = useState("");
+  const [manual, setManual] = useState(initialLocation);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const [res, setRes] = useState(null);
@@ -54,6 +54,12 @@ export default function FindShopPanel({ unit, workOrderId = null, defaultCategor
   // and lose the confirmation.
   const close = () => { if (chosen) onChosen?.(chosen); onClose?.(); };
 
+  // Opened from the Find a shop page with everything already answered: search straight away (once).
+  const autoRan = useRef(false); // run once, even when React runs effects twice in development
+  useEffect(() => {
+    if (autoRun && !autoRan.current) { autoRan.current = true; run(); }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const pendingSettings = new Set(res?.settings_pending ?? []);
   const dflt = (k) => (pendingSettings.has(k) ? " (Default)" : "");
 
@@ -81,7 +87,7 @@ export default function FindShopPanel({ unit, workOrderId = null, defaultCategor
       {res && (
         <div style={{ marginTop: 14 }}>
           <div style={{ ...muted, marginBottom: 8 }}>
-            {res.location?.source === "manual" ? "Using the location you entered" : `Truck position from Samsara, ${ago(res.location?.as_of)}`}
+            {res.location?.source === "manual" ? `Using the location you entered${locationLabel && manual === initialLocation ? ` (${locationLabel})` : ""}` : `Truck position from Samsara, ${ago(res.location?.as_of)}`}
             {res.location?.stale && <strong style={{ color: "var(--clg-scarlet)" }}> — position may be old; enter the current location if the truck has moved</strong>}
             {" · "}searched {Math.round(res.radius_used_mi)} mi{res.expanded ? dflt("radius_expand_mi") + " (widened — too few shops closer)" : dflt("radius_mi")}
             {" · "}shows top {res.results.length}{dflt("max_results")}
