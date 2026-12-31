@@ -9,18 +9,22 @@ export function useCoaching() {
   const [weeks, setWeeks] = useState([]);       // ["2026-12-07", ...] newest first
   const [week, setWeek] = useState(null);
   const [items, setItems] = useState([]);
-  const [samsara, setSamsara] = useState({}); // "driverId|behavior" -> { total, coached, needs } (Safety Inbox, live)
+  const [samsara, setSamsara] = useState({});
+  const [escalations, setEscalations] = useState({}); // driver_id -> escalation + Accountability standing // "driverId|behavior" -> { total, coached, needs } (Safety Inbox, live)
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [generating, setGenerating] = useState(false);
 
   const loadItems = useCallback(async (w) => {
-    if (!w) { setItems([]); setSamsara({}); return; }
-    const [{ data, error: err }, sam] = await Promise.all([
+    if (!w) { setItems([]); setSamsara({}); setEscalations({}); return; }
+    const [{ data, error: err }, sam, esc] = await Promise.all([
       supabase.from("coaching_items").select("*").eq("week_start", w).order("rank", { ascending: true }),
       // Safety Inbox events behind each Safety-events behavior that Samsara marks coached (live, per behavior).
       supabase.rpc("coaching_samsara_coached", { p_week: w }),
+      // 3+ weeks on the list without improving -> escalate; plus each driver's Accountability stage / active points.
+      supabase.rpc("coaching_escalations", { p_week: w }),
     ]);
+    setEscalations(Object.fromEntries((esc.data ?? []).map((r) => [r.driver_id, r])));
     if (err) { setError(err.message); setItems([]); } else { setError(null); setItems(data ?? []); }
     setSamsara(Object.fromEntries((sam.data ?? []).map((r) => [`${r.driver_id}|${r.behavior}`,
       { total: Number(r.total_events), coached: Number(r.coached_events), needs: Number(r.needs_coaching) }])));
@@ -62,5 +66,5 @@ export function useCoaching() {
     return null;
   };
 
-  return { weeks, week, items, samsara, loading, error, generating, selectWeek, saveLog, generate };
+  return { weeks, week, items, samsara, escalations, loading, error, generating, selectWeek, saveLog, generate };
 }

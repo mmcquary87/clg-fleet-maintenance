@@ -88,7 +88,24 @@ function BehaviorTable({ focus, samsaraFor }) {
   return <Table mobile="cards" columns={columns} rows={rows} />;
 }
 
-function DriverCard({ item, onSave, samsara }) {
+// Accountability standing + escalation (3+ weeks on the list without improving). Advice only: nothing is logged for you.
+function EscalationLine({ esc }) {
+  if (!esc) return null;
+  const fmt = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const acc = esc.acc_stage
+    ? `${esc.acc_stage} · ${Number(esc.acc_active_points)} active point${Number(esc.acc_active_points) === 1 ? "" : "s"}`
+    : "no active Accountability record";
+  const last = esc.acc_last_incident ? ` · last incident ${fmt(esc.acc_last_incident)}${esc.acc_last_infraction ? ` (${esc.acc_last_infraction})` : ""}` : "";
+  return (
+    <div style={{ marginTop: 8, fontSize: 12.5, color: "var(--clg-text-body)", ...(esc.escalate ? { borderLeft: "3px solid var(--clg-ruby)", paddingLeft: 10 } : {}) }}>
+      {esc.escalate && <div style={{ fontWeight: 700, color: "var(--clg-ruby)" }}>Escalate: {esc.reason}</div>}
+      <div><strong>Accountability:</strong> {acc}{last}</div>
+      {esc.escalate && <div><strong>Suggested:</strong> {esc.next_step}</div>}
+    </div>
+  );
+}
+
+function DriverCard({ item, onSave, samsara, esc }) {
   const [notes, setNotes] = useState(item.notes ?? "");
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState(null);
@@ -110,8 +127,10 @@ function DriverCard({ item, onSave, samsara }) {
             <span style={{ fontFamily: "var(--clg-font-heading)", fontWeight: 700, fontSize: 18, color: "var(--clg-navy)" }}>{item.driver_name}</span>
             <StatusPill tone={STATUS_TONE[item.status] ?? "pending"}>{STATUS_LABEL[item.status] ?? item.status}</StatusPill>
             {item.weeks_on_list > 1 && <StatusPill tone="yellow">Week {item.weeks_on_list} on the list</StatusPill>}
+            {esc?.escalate && <StatusPill tone="red">Escalate</StatusPill>}
           </div>
           <div style={{ marginTop: 6 }}><ScoreChange item={item} /></div>
+          <EscalationLine esc={esc} />
         </div>
         <div style={{ textAlign: "right" }}>
           <div style={{ fontFamily: "var(--clg-font-heading)", fontWeight: 700, fontSize: 34, lineHeight: 1, color: SCORE_TONE(item.overall_score) }}>{fmt(item.overall_score)}</div>
@@ -161,7 +180,7 @@ function DriverCard({ item, onSave, samsara }) {
 // Drivers > Coaching: the weekly recap of drivers under 80 (60-day overall score, grace-period drivers excluded),
 // lowest first, with the behaviors behind each score and a log of what coaching was done.
 export default function CoachingView({ isAdmin }) {
-  const { weeks, week, items, samsara, loading, error, generating, selectWeek, saveLog, generate } = useCoaching();
+  const { weeks, week, items, samsara, escalations, loading, error, generating, selectWeek, saveLog, generate } = useCoaching();
   const [filter, setFilter] = useState("all");
   const [showDraft, setShowDraft] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -173,9 +192,12 @@ export default function CoachingView({ isAdmin }) {
     coached: items.filter((i) => i.status === "coached").length,
     follow_up: items.filter((i) => i.status === "follow_up").length,
     not_yet: items.filter((i) => i.status === "not_yet").length,
-  }), [items]);
-  const shown = filter === "all" ? items : items.filter((i) => i.status === filter);
-  const recap = useMemo(() => (week ? buildRecap(week, items) : null), [week, items]);
+    escalate: items.filter((i) => escalations[i.driver_id]?.escalate).length,
+  }), [items, escalations]);
+  const shown = filter === "all" ? items
+    : filter === "escalate" ? items.filter((i) => escalations[i.driver_id]?.escalate)
+      : items.filter((i) => i.status === filter);
+  const recap = useMemo(() => (week ? buildRecap(week, items, escalations) : null), [week, items, escalations]);
 
   const copy = async () => {
     try { await navigator.clipboard.writeText(`Subject: ${recap.subject}\n\n${recap.body}`); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard blocked */ }
@@ -215,6 +237,7 @@ export default function CoachingView({ isAdmin }) {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14 }}>
             {[
               ["Under 80", counts.all, "var(--clg-navy)"],
+              ["Escalate", counts.escalate, counts.escalate > 0 ? "var(--clg-ruby)" : "var(--clg-navy)"],
               ["Coached", counts.coached, "#1F7A4D"],
               ["Needs follow-up", counts.follow_up, "#9A6B1E"],
               ["Not yet / no log", counts.open + counts.not_yet, counts.open + counts.not_yet > 0 ? "var(--clg-ruby)" : "var(--clg-navy)"],
@@ -240,6 +263,7 @@ export default function CoachingView({ isAdmin }) {
 
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "18px 0 0" }}>
             <FilterChip active={filter === "all"} onClick={() => setFilter("all")}>All ({counts.all})</FilterChip>
+            <FilterChip active={filter === "escalate"} onClick={() => setFilter("escalate")}>Escalate ({counts.escalate})</FilterChip>
             <FilterChip active={filter === "open"} onClick={() => setFilter("open")}>Not logged ({counts.open})</FilterChip>
             <FilterChip active={filter === "coached"} onClick={() => setFilter("coached")}>Coached ({counts.coached})</FilterChip>
             <FilterChip active={filter === "follow_up"} onClick={() => setFilter("follow_up")}>Needs follow-up ({counts.follow_up})</FilterChip>
@@ -248,7 +272,7 @@ export default function CoachingView({ isAdmin }) {
 
           {shown.length === 0 ? (
             <EmptyState padding={24}>{items.length === 0 ? "No drivers are under 80 this week." : "No drivers in this filter."}</EmptyState>
-          ) : shown.map((i) => <DriverCard key={i.id} item={i} onSave={saveLog} samsara={samsara} />)}
+          ) : shown.map((i) => <DriverCard key={i.id} item={i} onSave={saveLog} samsara={samsara} esc={escalations[i.driver_id]} />)}
 
           <div style={{ marginTop: 20, fontSize: 11.5, color: "var(--clg-text-muted)", maxWidth: 820, lineHeight: 1.6 }}>
             Scores are the Safety Scorecard’s overall score over the last 60 days (a driver with no recent driving data or still in the 14-day grace period has no score and isn’t listed).

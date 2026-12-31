@@ -14,7 +14,7 @@ export function behaviorLine(b) {
   return `${b.behavior} (${b.count_60d} in 60 days${b.count_week > 0 ? `, ${b.count_week} this week` : ""})`;
 }
 
-export function buildRecap(week, items) {
+export function buildRecap(week, items, escalations = {}) {
   const subject = `Weekly driver coaching recap — week of ${fmtDay(week)}`;
   const coached = items.filter((i) => i.status === "coached").length;
   const lines = [
@@ -25,6 +25,15 @@ export function buildRecap(week, items) {
     `${items.length} driver${items.length === 1 ? "" : "s"} under 80 · ${coached} coached so far`,
     "",
   ];
+  const esc = items.filter((i) => escalations[i.driver_id]?.escalate);
+  if (esc.length) {
+    lines.push(`ESCALATE (${esc.length}) — on the list 3+ weeks without improving:`);
+    esc.forEach((i) => {
+      const e = escalations[i.driver_id];
+      lines.push(`- ${i.driver_name}: ${e.reason}. Accountability: ${e.acc_stage ?? "no record"}. ${e.next_step}.`);
+    });
+    lines.push("");
+  }
   items.forEach((i, idx) => {
     const chg = scoreChange(i);
     const trend = chg === null ? "no score last week" : chg === 0 ? "unchanged vs last week" : `${chg > 0 ? "up" : "down"} ${Math.abs(chg).toFixed(1).replace(/\.0$/, "")} vs last week`;
