@@ -24,12 +24,12 @@ function emptyForm(unitNumber = "", inspectionType = "assignment") {
     inspection_type: inspectionType,
     inspected_at: todayIso(),
     driver_name: "", odometer: "", tag_plate: "", smoker: null,
-    prepass_transponder_number: "", loves_rfid_number: "", kill_switch_location: "", mattress_condition: "",
+    prepass_transponder_number: "", loves_rfid_number: "", kill_switch_location: "", mattress_condition: "", ifta_decal_number: "",
     fire_ext_present: null, fire_ext_charge_level: "", fire_ext_secured: null, fire_ext_location: "",
     fuel_level: "", coolant_level: "", oil_level: "", wiper_fluid_level: "", brake_fluid_level: "",
     cab_notes: "", exterior_notes: "", damage_defects_notes: "",
-    driver_signature_name: "", clg_signature_name: "",
-    driver_signature_data: null, clg_signature_data: null,
+    driver_signature_name: "", clg_signature_name: "", witness_signature_name: "",
+    driver_signature_data: null, clg_signature_data: null, witness_signature_data: null,
     correction_dates: "",
   };
   for (const item of ALL_CHECK_ITEMS) base[item.key] = null;
@@ -188,6 +188,7 @@ export default function TractorInspectionForm({ onCancel, onFiled, initialUnitNu
       filed_at: status === "filed" ? now : null,
       driver_signed_at: form.driver_signature_name.trim() ? now : null,
       clg_signed_at: form.clg_signature_name.trim() ? now : null,
+      witness_signed_at: form.witness_signature_name.trim() ? now : null,
     };
   };
 
@@ -347,13 +348,17 @@ export default function TractorInspectionForm({ onCancel, onFiled, initialUnitNu
             {EQUIPMENT_ITEMS.map((item) => (
               <CheckRow key={item.key} item={item} value={form[item.key]} onChange={set(item.key)} />
             ))}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 14, marginTop: 14 }}>
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", gap: 14, marginTop: 14 }}>
+              <Field label="IFTA decal #"><Input value={form.ifta_decal_number} onChange={setInput("ifta_decal_number")} /></Field>
               <Field label="Prepass #"><Input value={form.prepass_transponder_number} onChange={setInput("prepass_transponder_number")} /></Field>
               <Field label="Love's RFID #"><Input value={form.loves_rfid_number} onChange={setInput("loves_rfid_number")} /></Field>
               <Field label="Kill switch location"><Input value={form.kill_switch_location} onChange={setInput("kill_switch_location")} /></Field>
             </div>
             <div style={{ marginTop: 14, maxWidth: 240 }}>
-              <Field label="Mattress condition"><Input value={form.mattress_condition} onChange={setInput("mattress_condition")} placeholder="e.g. Acceptable" /></Field>
+              <Field label="Mattress">
+                <Select value={form.mattress_condition} onChange={setInput("mattress_condition")} placeholder="—"
+                  options={["New", "Clean", "Acceptable", "Needs replacing"].map((v) => ({ value: v, label: v }))} />
+              </Field>
             </div>
           </SectionCard>
 
@@ -429,7 +434,7 @@ export default function TractorInspectionForm({ onCancel, onFiled, initialUnitNu
               By signing, I affirm I received the tractor with the equipment listed above. I inspected the vehicle
               and confirm all items are in good, proper working condition unless otherwise indicated.
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 14 }}>
               <div>
                 <Field label="Driver — print name" style={{ marginBottom: 10 }}>
                   <Input value={form.driver_signature_name} onChange={setInput("driver_signature_name")} placeholder="Print name" />
@@ -444,6 +449,14 @@ export default function TractorInspectionForm({ onCancel, onFiled, initialUnitNu
                 </Field>
                 <Field label="Signature">
                   <SignaturePad value={form.clg_signature_data} onChange={set("clg_signature_data")} />
+                </Field>
+              </div>
+              <div>
+                <Field label="Inspector / witness — print name" help="Optional" style={{ marginBottom: 10 }}>
+                  <Input value={form.witness_signature_name} onChange={setInput("witness_signature_name")} placeholder="Print name" />
+                </Field>
+                <Field label="Signature">
+                  <SignaturePad value={form.witness_signature_data} onChange={set("witness_signature_data")} />
                 </Field>
               </div>
             </div>
