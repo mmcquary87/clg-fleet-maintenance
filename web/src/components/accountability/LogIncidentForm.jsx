@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { StagedAttachments } from "./IncidentAttachments";
+import { attachFiles } from "../../hooks/useIncidentAttachments";
 import { X, Loader2 } from "lucide-react";
 import { Card, Field, Input, Select, Button, Alert } from "../../ds";
 import { supabase } from "../../lib/supabaseClient";
@@ -31,6 +33,7 @@ export default function LogIncidentForm({ session, onCancel, onSaved }) {
   const [suggestedStages, setSuggestedStages] = useState({}); // family -> stage from the ladder
   const [manualStages, setManualStages] = useState({}); // family -> stage Safety picked by hand
   const [notes, setNotes] = useState("");
+  const [staged, setStaged] = useState([]); // files to attach once the incident(s) are saved
   const [driverResponse, setDriverResponse] = useState("");
   const { profile } = useProfile(session?.user?.id);
   // Default to the user's display name (Settings -> Users); email only if no name is set.
@@ -114,7 +117,7 @@ export default function LogIncidentForm({ session, onCancel, onSaved }) {
     // One request = one transaction: either every infraction from this call is
     // saved or none is, so a failure can't leave a half-logged coaching call.
     const callId = crypto.randomUUID();
-    const { error: err } = await supabase.from("driver_incidents").insert(
+    const { data: saved, error: err } = await supabase.from("driver_incidents").insert(
       selectedInfractions.map((inf) => ({
         coaching_call_id: callId,
         driver_id: driverId,
@@ -131,13 +134,20 @@ export default function LogIncidentForm({ session, onCancel, onSaved }) {
         appeal_status: appealStatus,
         appeal_notes: appealNotes.trim() || null,
       })),
-    );
-    setSubmitting(false);
+    ).select("id");
     if (err) {
+      setSubmitting(false);
       setError(err.message);
-    } else {
-      onSaved();
+      return;
     }
+    // Attachments go on every incident logged on this call (one stored file, one row per incident).
+    const attachErr = await attachFiles((saved ?? []).map((r) => r.id), staged);
+    setSubmitting(false);
+    if (attachErr) {
+      setError(`The incident was saved, but an attachment didn't upload (${attachErr}). Open the incident with Edit to add it again.`);
+      return;
+    }
+    onSaved();
   };
 
   return (
@@ -262,6 +272,10 @@ export default function LogIncidentForm({ session, onCancel, onSaved }) {
               <textarea value={appealNotes} onChange={(e) => setAppealNotes(e.target.value)} rows={2} style={textareaStyle()} />
             </Field>
           )}
+        </div>
+
+        <div style={{ marginBottom: 16 }}>
+          <StagedAttachments staged={staged} onChange={setStaged} />
         </div>
 
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
