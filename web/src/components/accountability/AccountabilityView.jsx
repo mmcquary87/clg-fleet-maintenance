@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Loader2, Pencil, Trash2, Download } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Loader2, Pencil, Trash2, Download, Paperclip } from "lucide-react";
+import { attachmentCounts } from "../../hooks/useIncidentAttachments";
 import { Button, Eyebrow, Input, Select, StatBlock, StatusPill, Table } from "../../ds";
 import { useDriverIncidents } from "../../hooks/useDriverIncidents";
 import { useDriverNames } from "../../hooks/useDriverNames";
@@ -230,6 +231,12 @@ export default function AccountabilityView({ session }) {
   const [deletingId, setDeletingId] = useState(null);
   const [deleteError, setDeleteError] = useState(null);
   const [editing, setEditing] = useState(null); // { id, driver_name }
+  const [attCounts, setAttCounts] = useState({}); // incident id -> number of attached emails / photos / PDFs
+  useEffect(() => {
+    let live = true;
+    attachmentCounts(incidents.map((i) => i.id)).then((c) => { if (live) setAttCounts(c); });
+    return () => { live = false; };
+  }, [incidents, editing]);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const setFilter = (key) => (e) => setFilters((f) => ({ ...f, [key]: e.target.value }));
 
@@ -336,6 +343,20 @@ export default function AccountabilityView({ session }) {
     fineCell: <StatusPill tone={FINE_TONE[i.fine_eligibility] || "neutral"}>{i.fine_eligibility}</StatusPill>,
     actionsCell: (
       <span style={{ display: "inline-flex", gap: 2, alignItems: "center" }}>
+      {attCounts[i.id] > 0 && (
+        <button
+          onClick={() => {
+            setShowForm(false);
+            setEditing({ id: i.id, driver_name: i.driver_name });
+            setTimeout(() => document.getElementById("edit-incident")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+          }}
+          title={`${attCounts[i.id]} attachment${attCounts[i.id] === 1 ? "" : "s"} — open`}
+          aria-label={`${attCounts[i.id]} attachments on ${i.infraction_name} for ${i.driver_name}`}
+          style={{ background: "none", border: "none", cursor: "pointer", color: "var(--clg-royal)", padding: 4, display: "inline-flex", alignItems: "center", gap: 2, fontSize: 11.5, fontWeight: 700 }}
+        >
+          <Paperclip size={14} />{attCounts[i.id]}
+        </button>
+      )}
       <button
         onClick={() => {
           setShowForm(false);

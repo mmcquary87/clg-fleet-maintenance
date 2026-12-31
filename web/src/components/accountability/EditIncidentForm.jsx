@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { IncidentAttachments } from "./IncidentAttachments";
 import { X, Loader2 } from "lucide-react";
 import { Card, Field, Input, Select, Button, Alert } from "../../ds";
 import { supabase } from "../../lib/supabaseClient";
@@ -150,6 +151,9 @@ export default function EditIncidentForm({ incidentId, driverName, onCancel, onS
                 <textarea value={form.appeal_notes} onChange={set("appeal_notes")} rows={2} style={textareaStyle()} />
               </Field>
             )}
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <IncidentAttachments incidentId={incidentId} />
           </div>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
             <Button type="button" variant="outline" size="sm" onClick={onCancel}>Cancel</Button>
