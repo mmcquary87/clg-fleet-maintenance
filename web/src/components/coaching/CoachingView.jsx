@@ -50,7 +50,21 @@ function CategoryScores({ item }) {
   );
 }
 
-function BehaviorTable({ focus }) {
+// Safety Inbox behaviors only: how many of the events behind it are marked Coached in Samsara (synced every 15 min).
+// Other behaviors (speeding, HOS, DVIRs) are never marked here -- the person logs those.
+function SamsaraCoached({ s }) {
+  if (!s || !s.total) return null;
+  const all = s.coached >= s.total;
+  return (
+    <span style={{ display: "block", marginTop: 3 }}>
+      <StatusPill tone={all ? "green" : s.coached ? "yellow" : "neutral"}>
+        {all ? "Coached in Samsara" : `Coached in Samsara ${s.coached} of ${s.total}`}
+      </StatusPill>
+    </span>
+  );
+}
+
+function BehaviorTable({ focus, samsaraFor }) {
   const columns = [
     { key: "behavior", label: "Behavior", primary: true },
     { key: "n60", label: "60 days", align: "right" },
@@ -63,6 +77,7 @@ function BehaviorTable({ focus }) {
         {b.behavior}
         <span style={{ display: "block", fontSize: 11, color: "var(--clg-text-muted)" }}>{b.category}</span>
         {b.is_new && <span style={{ marginLeft: 0 }}><StatusPill tone="red">NEW this week</StatusPill></span>}
+        {b.category === "Safety events" && <SamsaraCoached s={samsaraFor?.(b.behavior)} />}
       </span>
     ),
     n60: Number(b.count_60d).toLocaleString(),
@@ -73,7 +88,7 @@ function BehaviorTable({ focus }) {
   return <Table mobile="cards" columns={columns} rows={rows} />;
 }
 
-function DriverCard({ item, onSave }) {
+function DriverCard({ item, onSave, samsara }) {
   const [notes, setNotes] = useState(item.notes ?? "");
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState(null);
@@ -108,7 +123,7 @@ function DriverCard({ item, onSave }) {
 
       <div style={{ marginTop: 14 }}>
         <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--clg-text-brand)", marginBottom: 4 }}>What to coach — biggest impact first</div>
-        <BehaviorTable focus={item.focus} />
+        <BehaviorTable focus={item.focus} samsaraFor={(behavior) => samsara?.[`${item.driver_id}|${behavior}`]} />
       </div>
 
       {item.prior_status && item.prior_status !== "open" && (
@@ -146,7 +161,7 @@ function DriverCard({ item, onSave }) {
 // Drivers > Coaching: the weekly recap of drivers under 80 (60-day overall score, grace-period drivers excluded),
 // lowest first, with the behaviors behind each score and a log of what coaching was done.
 export default function CoachingView({ isAdmin }) {
-  const { weeks, week, items, loading, error, generating, selectWeek, saveLog, generate } = useCoaching();
+  const { weeks, week, items, samsara, loading, error, generating, selectWeek, saveLog, generate } = useCoaching();
   const [filter, setFilter] = useState("all");
   const [showDraft, setShowDraft] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -172,7 +187,7 @@ export default function CoachingView({ isAdmin }) {
       <PageHeader
         eyebrow="Drivers"
         title="Weekly coaching recap"
-        lede="Drivers under 80 on the 60-day overall score, lowest first, with what is driving each score and the behaviors that are new this week. Drivers still in their 14-day grace period are excluded. Log what was coached so it carries into next week."
+        lede="Drivers under 80 on the 60-day overall score, lowest first, with what is driving each score and the behaviors that are new this week. Drivers still in their 14-day grace period are excluded. Safety Inbox behaviors show how many of their events are marked Coached in Samsara (synced every 15 minutes); speeding, HOS and DVIR behaviors are logged here by you. Log what was coached so it carries into next week."
         actions={isAdmin ? (
           <Button size="sm" variant="outline" iconLeft={generating ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} disabled={generating} onClick={onGenerate}>
             {generating ? "Refreshing…" : "Refresh this week’s recap"}
@@ -233,7 +248,7 @@ export default function CoachingView({ isAdmin }) {
 
           {shown.length === 0 ? (
             <EmptyState padding={24}>{items.length === 0 ? "No drivers are under 80 this week." : "No drivers in this filter."}</EmptyState>
-          ) : shown.map((i) => <DriverCard key={i.id} item={i} onSave={saveLog} />)}
+          ) : shown.map((i) => <DriverCard key={i.id} item={i} onSave={saveLog} samsara={samsara} />)}
 
           <div style={{ marginTop: 20, fontSize: 11.5, color: "var(--clg-text-muted)", maxWidth: 820, lineHeight: 1.6 }}>
             Scores are the Safety Scorecard’s overall score over the last 60 days (a driver with no recent driving data or still in the 14-day grace period has no score and isn’t listed).

@@ -9,14 +9,21 @@ export function useCoaching() {
   const [weeks, setWeeks] = useState([]);       // ["2026-12-07", ...] newest first
   const [week, setWeek] = useState(null);
   const [items, setItems] = useState([]);
+  const [samsara, setSamsara] = useState({}); // "driverId|behavior" -> { total, coached, needs } (Safety Inbox, live)
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [generating, setGenerating] = useState(false);
 
   const loadItems = useCallback(async (w) => {
-    if (!w) { setItems([]); return; }
-    const { data, error: err } = await supabase.from("coaching_items").select("*").eq("week_start", w).order("rank", { ascending: true });
+    if (!w) { setItems([]); setSamsara({}); return; }
+    const [{ data, error: err }, sam] = await Promise.all([
+      supabase.from("coaching_items").select("*").eq("week_start", w).order("rank", { ascending: true }),
+      // Safety Inbox events behind each Safety-events behavior that Samsara marks coached (live, per behavior).
+      supabase.rpc("coaching_samsara_coached", { p_week: w }),
+    ]);
     if (err) { setError(err.message); setItems([]); } else { setError(null); setItems(data ?? []); }
+    setSamsara(Object.fromEntries((sam.data ?? []).map((r) => [`${r.driver_id}|${r.behavior}`,
+      { total: Number(r.total_events), coached: Number(r.coached_events), needs: Number(r.needs_coaching) }])));
   }, []);
 
   const loadWeeks = useCallback(async (keep) => {
@@ -55,5 +62,5 @@ export function useCoaching() {
     return null;
   };
 
-  return { weeks, week, items, loading, error, generating, selectWeek, saveLog, generate };
+  return { weeks, week, items, samsara, loading, error, generating, selectWeek, saveLog, generate };
 }

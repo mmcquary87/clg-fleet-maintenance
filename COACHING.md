@@ -18,6 +18,17 @@ what was actually done.
 - **Email draft:** the page builds the Monday email text (Show email draft → Copy). It is not sent automatically.
 - Admins can refresh the current week's recap from the page (never touches status or notes).
 
+## Samsara coaching on the recap (Dec 29)
+- **Safety Inbox behaviors only** (category "Safety events": Following Distance, Harsh Brake, Roadside Parking, Ran Red
+  Light, …) show **"Coached in Samsara"** (all events coached, green) or **"Coached in Samsara N of M"** (some, amber).
+  - It counts the same events the recap counted: that driver and that label, not dismissed, in the recap's 60-day window.
+  - Source: `coaching_samsara_coached(week)`, which reads `driver_safety_events.coaching_state = 'coached'`. That state
+    syncs from Samsara every 15 minutes, so the marks are live.
+- **Nothing else is marked automatically.** Speeding, HOS, missing DVIRs, logged infractions and the driver's own
+  Coached / Needs follow-up / Not yet status are left to the person, so one coaching session isn't counted twice.
+- An event dismissed in Samsara after the recap was built drops out of the count, so a behavior can show fewer events
+  than the recap's 60-day number.
+
 ## Access
 `coaching_can_view()` = admin, dispatcher, safety (the roles that may read the drivers table). Ashlee (admin), Kelley and
 Debbie (dispatcher) are covered. The sidebar item is hidden for other roles.
